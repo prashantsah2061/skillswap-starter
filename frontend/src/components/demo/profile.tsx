@@ -1,10 +1,8 @@
 "use client";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import type { DemoProfile } from "@/lib/frontend-data";
 import Link from "next/link";
-import { useDemo } from "./demo-provider";
 import { useAccount } from "@/components/auth/account-provider";
-import { saveProfileAction, uploadProfileAvatarAction } from "@/lib/profile/actions";
+import { loadProfileAction, saveProfileAction, uploadProfileAvatarAction } from "@/lib/profile/actions";
 import { Badge } from "./ui";
 import { Camera, UserRound } from "lucide-react";
 
@@ -56,13 +54,14 @@ async function prepareAvatarUpload(file: File): Promise<File> {
 export function Profile() {
   const account = useAccount();
   const [saving, setSaving] = useState(false);
-  const { data, update, storageWarning } = useDemo();
-  const [draft, setDraft] = useState<DemoProfile | null>(null);
+  const [draft, setDraft] = useState<{ name: string; city: string; bio: string } | null>(null);
   const [notice, setNotice] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [profileError, setProfileError] = useState("");
   const photoInput = useRef<HTMLInputElement>(null);
-  const profile = draft || { ...data.profile, name: account.name, city: account.profile?.city || "", bio: account.profile?.bio || "" };
-  function edit<K extends keyof DemoProfile>(key: K, value: DemoProfile[K]) {
+  const profile = draft || { name: account.profile?.display_name || account.name, city: account.profile?.city || "", bio: account.profile?.bio || "" };
+  function edit<K extends keyof typeof profile>(key: K, value: (typeof profile)[K]) {
     setDraft({ ...profile, [key]: value });
     setNotice("");
   }
@@ -75,15 +74,6 @@ export function Profile() {
       const result = await saveProfileAction({ display_name: profile.name, city: profile.city, bio: profile.bio });
       if (result.error || !result.profile) { setNotice(result.error || "Profile could not be saved."); return; }
       account.setProfile(result.profile);
-    update((d) => ({
-      ...d,
-      profile: {
-        ...profile,
-        name: profile.name.trim(),
-        city: profile.city.trim(),
-        bio: profile.bio.trim(),
-      },
-    }));
     setDraft(null);
     setNotice(
       "Profile saved. Your display name is updated across SkillSwap.",
@@ -111,6 +101,20 @@ export function Profile() {
     } finally {
       setUploadingPhoto(false);
       e.target.value = "";
+    }
+  }
+  async function retryProfileLoad() {
+    if (loadingProfile) return;
+    setLoadingProfile(true);
+    setProfileError("");
+    try {
+      const result = await loadProfileAction();
+      if (result.error || !result.profile) setProfileError(result.error || "Your profile could not be loaded. Please try again.");
+      else account.setProfile(result.profile);
+    } catch {
+      setProfileError("Your profile could not be loaded. Please try again.");
+    } finally {
+      setLoadingProfile(false);
     }
   }
   return (
@@ -148,7 +152,7 @@ export function Profile() {
         </aside>
         <section className="card profile-form">
           <h2>Make yourself known</h2>
-          {!account.profile && <p className="error-feedback">Your profile is temporarily unavailable. Please try again later.</p>}
+          {!account.profile && <div className="error-feedback"><p role="alert">{profileError || "Your profile is temporarily unavailable."}</p><button type="button" className="text-button" disabled={loadingProfile} onClick={() => void retryProfileLoad()}>{loadingProfile ? "Trying again…" : "Try again"}</button></div>}
           <div className="form-grid">
             <label>
               Display name
@@ -197,11 +201,7 @@ export function Profile() {
               {notice}
             </p>
           )}
-          <small className="muted">
-            {storageWarning
-              ? "Browser storage is unavailable. Demo preferences last for this visit."
-              : "Your profile picture, name, city, and bio are saved to your account."}
-          </small>
+          <small className="muted">Your profile picture, name, city, and bio are saved to your account.</small>
         </section>
       </form>
     </>

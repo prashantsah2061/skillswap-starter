@@ -13,7 +13,10 @@ export function messageModel(client: SupabaseClient) {
         query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`);
       }
       const { data, error } = await query;
-      if (error || !data) throw unavailable();
+      if (error || !data) {
+        console.error("[messages] list failed", { stage: "messages_query", code: error?.code ?? null });
+        throw unavailable();
+      }
       const hasMore = data.length > limit;
       const descending = data.slice(0, limit);
       const chronological = descending.reverse();
@@ -29,6 +32,7 @@ export function messageModel(client: SupabaseClient) {
     async send(matchId: string, body: string) {
       const { data, error } = await client.rpc("send_match_message", { p_match_id: matchId, p_body: body });
       if (error) {
+        console.error("[messages] send failed", { code: error.code ?? null });
         if (error.code === "P0001") throw new DiscoveryError(429, "RATE_LIMITED", "You’ve reached the current message limit. Try again later.");
         if (error.code === "P0002") throw new DiscoveryError(404, "NOT_FOUND", "Conversation not found.");
         if (error.code === "42501") throw new DiscoveryError(403, "FORBIDDEN", "This message is not allowed.");

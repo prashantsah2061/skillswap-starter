@@ -2,19 +2,28 @@ import "server-only";
 import { appOrigin } from "@/lib/auth/origin";
 
 const privateHeaders = { "Cache-Control": "private, no-store", "Content-Type": "application/json" };
-function failure(status: number, code: string, message: string) {
-  return Response.json({ error: { code, message } }, { status, headers: privateHeaders });
+function failure(status: number, code: string, message: string, headers: HeadersInit = privateHeaders) {
+  return Response.json({ error: { code, message } }, { status, headers });
+}
+
+function upstreamFailure(path: string, stage: string, details: Record<string, string | number | null> = {}, headers: HeadersInit = privateHeaders) {
+  // Route paths and provider status metadata are useful for diagnosis. Never
+  // include cookies, request bodies, upstream URLs, or raw provider messages.
+  console.error("[backend-proxy] request failed", { path, stage, ...details });
+  return failure(503, "DISCOVERY_UNAVAILABLE", "The service is temporarily unavailable.", headers);
 }
 
 // Called only with a fixed path from a Route Handler, never a user-selected URL.
 export async function backendProxy(request: Request, path: "/api/discover" | "/api/profiles/me" | "/api/skills" | "/api/user-skills" | "/api/swipes" | "/api/matches" | "/api/sessions" | "/api/blocks" | "/api/reports" | `/api/matches/${string}/messages` | `/api/sessions/${string}/call-token`) {
   try {
     const configured = process.env.SKILLSWAP_BACKEND_URL;
-    if (!configured) return failure(503, "DISCOVERY_UNAVAILABLE", "Discovery is temporarily unavailable.");
-    const base = new URL(configured);
+    if (!configured) return upstreamFailure(path, "missing_backend_url");
+    let base: URL;
+    try { base = new URL(configured); }
+    catch { return upstreamFailure(path, "invalid_backend_url"); }
     const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
     if (base.origin !== configured || (base.protocol !== "https:" && !(base.protocol === "http:" && loopback))) {
-      return failure(503, "DISCOVERY_UNAVAILABLE", "Discovery is temporarily unavailable.");
+      return upstreamFailure(path, "backend_url_rejected");
     }
     const mutation = request.method !== "GET";
     if (mutation && request.headers.get("origin") !== await appOrigin()) {
@@ -59,12 +68,25 @@ export async function backendProxy(request: Request, path: "/api/discover" | "/a
       responseHeaders.append("set-cookie", cookie.replace(/;\s*Domain=[^;]*/gi, ""));
     }
     if (upstream.status >= 300 && upstream.status < 400) {
-      return Response.json({ error: { code: "DISCOVERY_UNAVAILABLE", message: "Discovery is temporarily unavailable." } }, { status: 503, headers: responseHeaders });
+      console.error("[backend-proxy] request failed", { path, stage: "upstream_redirect", status: upstream.status });
+      return failure(503, "DISCOVERY_UNAVAILABLE", "The service is temporarily unavailable.", responseHeaders);
     }
     // Do not pass HTML errors, arbitrary headers, or redirects to the browser.
     let result: unknown;
     try { result = await upstream.json(); }
-    catch { return Response.json({ error: { code: "DISCOVERY_UNAVAILABLE", message: "Discovery is temporarily unavailable." } }, { status: 503, headers: responseHeaders }); }
+    catch {
+      console.error("[backend-proxy] request failed", {
+        path, stage: "upstream_non_json", status: upstream.status,
+        content_type: upstream.headers.get("content-type"),
+      });
+      return failure(503, "DISCOVERY_UNAVAILABLE", "The service is temporarily unavailable.", responseHeaders);
+    }
     return Response.json(result, { status: upstream.status, headers: responseHeaders });
-  } catch { return failure(503, "DISCOVERY_UNAVAILABLE", "Discovery is temporarily unavailable."); }
+  } catch (error) {
+    const cause = error instanceof Error && "cause" in error && error.cause instanceof Error ? error.cause : null;
+    return upstreamFailure(path, "upstream_fetch", {
+      error_name: error instanceof Error ? error.name : "UnknownError",
+      cause_code: cause && "code" in cause && typeof cause.code === "string" ? cause.code : null,
+    });
+  }
 }

@@ -6,6 +6,22 @@ import { profileSchema } from "@/lib/auth/validation";
 const avatarTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const avatarBucket = "avatars";
 
+export async function loadProfileAction() {
+  const session = await verifiedSession();
+  if (!session || await mfaRequired(session)) return { error: "Please sign in again." };
+  const { data, error } = await session.supabase.rpc("ensure_my_account_profile");
+  const current = data?.[0];
+  if (error || !current) {
+    console.error("[profile] account profile load failed", { code: error?.code ?? null });
+    return { error: "Your profile could not be loaded. Please try again." };
+  }
+  const avatarUrl = current.avatar_path
+    ? session.supabase.storage.from(avatarBucket).getPublicUrl(current.avatar_path).data.publicUrl
+    : null;
+  const { avatar_path: _avatarPath, ...profile } = current;
+  return { error: null, profile: { ...profile, avatar_url: avatarUrl } };
+}
+
 export async function uploadProfileAvatarAction(formData: FormData) {
   await checkActionOrigin();
   const session = await verifiedSession();

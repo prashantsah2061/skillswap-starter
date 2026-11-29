@@ -26,11 +26,14 @@ export function Messages({ selectedId }: { selectedId?: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("connecting");
+  const [retry, setRetry] = useState(0);
   const active = useMemo(() => selectedId ? matches.find(match => match.id === selectedId) : matches[0], [matches, selectedId]);
   const loadingConversation = Boolean(active && loadedFor !== active.id && !error);
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
+    setError("");
     loadMatches(controller.signal).then(result => {
       if (!controller.signal.aborted) setMatches(result.data);
     }).catch(reason => {
@@ -38,7 +41,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
     })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [retry]);
 
   useEffect(() => {
     if (!active) return;
@@ -134,7 +137,10 @@ export function Messages({ selectedId }: { selectedId?: string }) {
   }, [active?.id]);
 
   async function refresh() {
-    if (!active) return;
+    if (!active) {
+      setRetry(value => value + 1);
+      return;
+    }
     setError("");
     try {
       const page = await loadMessages(active.id);
@@ -184,7 +190,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
           </div>
           <form className="message-compose" onSubmit={submit}><input aria-label="Message" placeholder="Write a message…" maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} /><button className="button" disabled={!draft.trim() || sending}>{sending ? "Sending…" : <>Send <span aria-hidden="true">↑</span></>}</button></form>
           {error && <p className="error-feedback" role="alert">{error}</p>}{notice && <p className="chat-note" role="status">{notice}</p>}
-        </> : <div className="empty">{error && <p className="error-feedback" role="alert">{error}</p>}<h2>{loading ? "Loading conversations…" : selectedId ? "Conversation unavailable" : "Your conversations will appear here."}</h2><Link className="button" href="/discover">Find a partner</Link></div>}
+        </> : <div className="empty">{error && <p className="error-feedback" role="alert">{error}</p>}<h2>{loading ? "Loading conversations…" : selectedId ? "Conversation unavailable" : "Your conversations will appear here."}</h2>{error && <button className="button" type="button" onClick={() => void refresh()}>Try again</button>}<Link className="button" href="/discover">Find a partner</Link></div>}
       </section>
     </div>
   </>;
