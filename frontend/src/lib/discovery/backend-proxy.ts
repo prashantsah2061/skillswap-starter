@@ -2,8 +2,37 @@ import "server-only";
 import { appOrigin } from "@/lib/auth/origin";
 
 const privateHeaders = { "Cache-Control": "private, no-store", "Content-Type": "application/json" };
+const coldStartDelays = [1_000, 2_000, 4_000, 8_000, 12_000, 15_000, 15_000];
 function failure(status: number, code: string, message: string, headers: HeadersInit = privateHeaders) {
   return Response.json({ error: { code, message } }, { status, headers });
+}
+
+function canRetry(method: string, path: string) {
+  // GET is safe to repeat. Saving a public profile replaces the same user's
+  // fields, so repeating it after an ambiguous transport failure cannot add a
+  // second profile or duplicate an action. Do not retry messages or other POSTs.
+  return method === "GET" || (method === "PATCH" && path === "/api/profiles/me");
+}
+
+function isColdStartResponse(response: Response) {
+  if (response.headers.get("x-render-routing") === "no-server") return true;
+  const contentType = response.headers.get("content-type") || "";
+  return [502, 503, 504].includes(response.status) && !contentType.toLowerCase().includes("json");
+}
+
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 function upstreamFailure(path: string, stage: string, details: Record<string, string | number | null> = {}, headers: HeadersInit = privateHeaders) {
@@ -55,11 +84,30 @@ export async function backendProxy(request: Request, path: "/api/discover" | "/a
       let offset = 0;
       for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
     }
-    const upstream = await fetch(destination, {
-      method: request.method, headers, body: body as BodyInit | undefined,
-      // Render's free web services can take about a minute to wake after idle.
-      cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(90000),
-    });
+    // Render free services can take about a minute to start after idle. Keep
+    // the original browser request bounded, but retry Render's no-server
+    // response and transient transport failures while that start completes.
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(85_000)]);
+    const retrySafe = canRetry(request.method, path);
+    let upstream: Response | null = null;
+    let attempts = 0;
+    for (;;) {
+      attempts++;
+      try {
+        upstream = await fetch(destination, {
+          method: request.method, headers, body: body as BodyInit | undefined,
+          cache: "no-store", redirect: "manual", signal,
+        });
+      } catch (error) {
+        if (!retrySafe || attempts > coldStartDelays.length || signal.aborted) throw error;
+        await wait(coldStartDelays[attempts - 1], signal);
+        continue;
+      }
+      if (!retrySafe || !isColdStartResponse(upstream) || attempts > coldStartDelays.length) break;
+      await upstream.body?.cancel().catch(() => {});
+      await wait(coldStartDelays[attempts - 1], signal);
+    }
+    if (!upstream) return upstreamFailure(path, "upstream_no_response", { attempts });
     const responseHeaders = new Headers(privateHeaders);
     // Every cookie is a separate header, including deletion and chunk cookies.
     // Scope backend cookies to the frontend host; security/session attributes
@@ -78,6 +126,7 @@ export async function backendProxy(request: Request, path: "/api/discover" | "/a
       console.error("[backend-proxy] request failed", {
         path, stage: "upstream_non_json", status: upstream.status,
         content_type: upstream.headers.get("content-type"),
+        render_routing: upstream.headers.get("x-render-routing"), attempts,
       });
       return failure(503, "DISCOVERY_UNAVAILABLE", "The service is temporarily unavailable.", responseHeaders);
     }

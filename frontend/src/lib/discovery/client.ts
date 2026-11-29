@@ -34,8 +34,33 @@ export class PublicApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) { super(message); }
 }
 
+function retryableRequest(url: string, options: RequestInit) {
+  const method = (options.method || "GET").toUpperCase();
+  return method === "GET" || (method === "PATCH" && url === "/api/public-profile");
+}
+
+function wait(ms: number) {
+  return new Promise<void>(resolve => setTimeout(resolve, ms));
+}
+
 async function api<T>(url: string, schema: z.ZodType<T>, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, { ...options, credentials: "same-origin", cache: "no-store" });
+  const safeToRetry = retryableRequest(url, options);
+  let response: Response | undefined;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < (safeToRetry ? 3 : 1); attempt++) {
+    try {
+      response = await fetch(url, { ...options, credentials: "same-origin", cache: "no-store" });
+      if (![502, 503, 504].includes(response.status) || attempt === (safeToRetry ? 2 : 0)) break;
+      await wait(attempt === 0 ? 250 : 750);
+    } catch (error) {
+      lastError = error;
+      if (!safeToRetry || attempt === 2 || (options.signal as AbortSignal | undefined)?.aborted) {
+        throw new PublicApiError(503, "DISCOVERY_UNAVAILABLE", "The service is temporarily unavailable. Please try again.");
+      }
+      await wait(attempt === 0 ? 250 : 750);
+    }
+  }
+  if (!response) throw lastError instanceof Error ? lastError : new Error("The service is temporarily unavailable.");
   let body;
   try { body = await response.json(); } catch { throw new PublicApiError(503, "DISCOVERY_UNAVAILABLE", "The service is temporarily unavailable."); }
   if (!response.ok) {

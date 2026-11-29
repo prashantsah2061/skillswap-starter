@@ -176,7 +176,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
         {matches.map(match => <Link href={`/messages/${match.id}`} className={`conversation ${match.id === active?.id ? "selected" : ""}`} key={match.id}>
           <span className="avatar" aria-hidden="true">{match.partner.display_name[0]}</span><div><strong>{match.partner.display_name}</strong><p>Open your conversation</p></div><span>›</span>
         </Link>)}
-        {!loading && !matches.length && <p className="muted">Your conversations will appear here.</p>}
+        {!loading && !error && !matches.length && <p className="muted">Your conversations will appear here.</p>}
       </aside>
       <section className="message-panel">
         {active ? <>
@@ -190,7 +190,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
           </div>
           <form className="message-compose" onSubmit={submit}><input aria-label="Message" placeholder="Write a message…" maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} /><button className="button" disabled={!draft.trim() || sending}>{sending ? "Sending…" : <>Send <span aria-hidden="true">↑</span></>}</button></form>
           {error && <p className="error-feedback" role="alert">{error}</p>}{notice && <p className="chat-note" role="status">{notice}</p>}
-        </> : <div className="empty">{error && <p className="error-feedback" role="alert">{error}</p>}<h2>{loading ? "Loading conversations…" : selectedId ? "Conversation unavailable" : "Your conversations will appear here."}</h2>{error && <button className="button" type="button" onClick={() => void refresh()}>Try again</button>}<Link className="button" href="/discover">Find a partner</Link></div>}
+        </> : <div className="empty">{error && <p className="error-feedback" role="alert">{error}</p>}<h2>{loading ? "Loading conversations…" : error ? "Conversations could not be loaded" : selectedId ? "Conversation unavailable" : "Your conversations will appear here."}</h2>{error && <button className="button" type="button" onClick={() => void refresh()}>Try again</button>}{!error && <Link className="button" href="/discover">Find a partner</Link>}</div>}
       </section>
     </div>
   </>;
