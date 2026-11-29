@@ -32,7 +32,12 @@ export async function createSessionCallCredentials(sessionId: string, participan
     room,
     roomJoin: true,
     canPublish: true,
-    canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+    canPublishSources: [
+      TrackSource.CAMERA,
+      TrackSource.MICROPHONE,
+      TrackSource.SCREEN_SHARE,
+      TrackSource.SCREEN_SHARE_AUDIO,
+    ],
     canPublishData: false,
     canSubscribe: true,
   });
