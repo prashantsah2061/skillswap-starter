@@ -14,10 +14,23 @@ function canRetry(method: string, path: string) {
   return method === "GET" || (method === "PATCH" && path === "/api/profiles/me");
 }
 
-function isColdStartResponse(response: Response) {
-  if (response.headers.get("x-render-routing") === "no-server") return true;
+function isRetryableUnavailableResponse(response: Response) {
+  const renderRouting = response.headers.get("x-render-routing");
+  if (renderRouting === "no-server" || renderRouting === "hibernate-rate-limited") return true;
   const contentType = response.headers.get("content-type") || "";
   return [502, 503, 504].includes(response.status) && !contentType.toLowerCase().includes("json");
+}
+
+function retryDelay(response: Response, attempt: number) {
+  const retryAfter = response.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const dateDelay = Date.parse(retryAfter) - Date.now();
+    const delay = Number.isFinite(seconds) ? seconds * 1_000 : dateDelay;
+    if (Number.isFinite(delay) && delay >= 0) return delay + Math.floor(Math.random() * 500);
+  }
+  const base = coldStartDelays[Math.min(attempt - 1, coldStartDelays.length - 1)];
+  return base + Math.floor(Math.random() * 500);
 }
 
 function wait(ms: number, signal: AbortSignal) {
@@ -103,9 +116,9 @@ export async function backendProxy(request: Request, path: "/api/discover" | "/a
         await wait(coldStartDelays[attempts - 1], signal);
         continue;
       }
-      if (!retrySafe || !isColdStartResponse(upstream) || attempts > coldStartDelays.length) break;
+      if (!retrySafe || !isRetryableUnavailableResponse(upstream) || attempts > coldStartDelays.length) break;
       await upstream.body?.cancel().catch(() => {});
-      await wait(coldStartDelays[attempts - 1], signal);
+      await wait(retryDelay(upstream, attempts), signal);
     }
     if (!upstream) return upstreamFailure(path, "upstream_no_response", { attempts });
     const responseHeaders = new Headers(privateHeaders);
