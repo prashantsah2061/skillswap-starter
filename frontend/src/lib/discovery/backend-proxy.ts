@@ -18,7 +18,7 @@ function isRetryableUnavailableResponse(response: Response) {
   const renderRouting = response.headers.get("x-render-routing");
   if (renderRouting === "no-server" || renderRouting === "hibernate-rate-limited") return true;
   const contentType = response.headers.get("content-type") || "";
-  return [502, 503, 504].includes(response.status) && !contentType.toLowerCase().includes("json");
+  return [429, 502, 503, 504].includes(response.status) && !contentType.toLowerCase().includes("json");
 }
 
 function retryDelay(response: Response, attempt: number) {
