@@ -1,0 +1,49 @@
+/* Top bar: logo · Discover / Matches / Profile · messages, notifications, account */
+.ss-nav { position: sticky; top: 0; z-index: 40; background: #f5f0e8ee; border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); font-family: Inter, "Helvetica Neue", Arial, sans-serif; }
+.ss-nav-inner { max-width: 1180px; height: 64px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; gap: 28px; }
+.ss-nav .brand { font-family: var(--serif); font-size: 22px; font-weight: 600; letter-spacing: -.5px; color: var(--text-primary); text-decoration: none; gap: 8px; }
+.ss-nav .logo-arrows { transform: scale(.62); transform-origin: left center; width: 30px; margin-right: -2px; }
+.ss-nav .logo-arrows b:first-child { color: var(--primary); }
+.ss-nav .logo-arrows b:last-child { color: var(--accent-peach); }
+
+.ss-nav-tabs { display: flex; gap: 4px; }
+.ss-nav-tabs a { position: relative; display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 10px; color: var(--text-secondary); font-size: 15px; font-weight: 500; text-decoration: none; transition: background .2s, color .2s; }
+.ss-nav-tabs a:hover { color: var(--text-primary); background: #00000006; }
+.ss-nav-tabs a.is-active { color: var(--text-primary); font-weight: 600; }
+.ss-nav-tabs a.is-active::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -13px; height: 2px; border-radius: 2px; background: var(--primary); }
+
+.ss-nav-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.ss-nav-icon { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: none; color: var(--text-secondary); cursor: pointer; text-decoration: none; transition: background .2s, color .2s; }
+.ss-nav-icon:hover, .ss-nav-icon.is-open, .ss-nav-icon.is-active { background: #00000008; color: var(--text-primary); }
+.ss-nav-dot { position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-peach); box-shadow: 0 0 0 2px #f5f0e8; }
+
+/* notifications */
+.ss-notify { position: relative; }
+.ss-notify-panel { position: absolute; right: -8px; top: calc(100% + 10px); width: min(360px, calc(100vw - 24px)); max-height: 440px; overflow: auto; padding: 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 40px #3d322224; }
+.ss-notify-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ss-notify-panel li a { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; color: var(--text-secondary); font-size: 14px; line-height: 1.4; text-decoration: none; }
+.ss-notify-panel li a strong { color: var(--text-primary); font-weight: 600; }
+.ss-notify-panel li a:hover { background: var(--surface-raised); }
+.ss-notify-panel li a.is-new { background: #e3eee580; }
+.ss-notify-empty { display: grid; justify-items: center; gap: 8px; padding: 22px 12px; margin: 0; text-align: center; color: var(--text-secondary); font-size: 14px; }
+.ss-notify-empty p { margin: 0; }
+.ss-notify-girl { width: 44px; height: auto; }
+
+/* account menu */
+.ss-account { position: relative; margin-left: 4px; }
+.ss-account > summary { list-style: none; display: block; cursor: pointer; border-radius: 50%; }
+.ss-account > summary::-webkit-details-marker { display: none; }
+.ss-account > summary img, .ss-account-fallback { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #e3eee5; color: var(--primary); border: 1px solid var(--line); }
+.ss-account[open] > summary img, .ss-account[open] .ss-account-fallback { box-shadow: 0 0 0 3px #4f6f5d33; }
+.ss-account-panel { position: absolute; right: 0; top: calc(100% + 10px); min-width: 210px; padding: 8px; display: grid; gap: 2px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 40px #3d322224; }
+.ss-account-name { margin: 4px 10px 8px; font-weight: 600; font-size: 14px; color: var(--text-primary); }
+.ss-account-panel a, .ss-account-panel .text-button { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 9px; background: none; text-align: left; font: inherit; font-size: 14px; color: var(--text-secondary); text-decoration: none; cursor: pointer; }
+.ss-account-panel a:hover, .ss-account-panel .text-button:hover { background: var(--surface-raised); color: var(--text-primary); }
+
+@media (max-width: 720px) {
+  .ss-nav-inner { height: auto; flex-wrap: wrap; gap: 0 8px; padding: 8px 14px 0; }
+  .ss-nav .brand { font-size: 19px; }
+  .ss-nav-tabs { order: 3; width: 100%; justify-content: space-around; }
+  .ss-nav-tabs a { height: 42px; }
+  .ss-nav-tabs a.is-active::after { bottom: 0; }
+}

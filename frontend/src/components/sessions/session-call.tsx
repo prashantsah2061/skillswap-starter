@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import "@/components/ui/ui.css";
 import { useRouter } from "next/navigation";
 import {
   Camera,
@@ -109,15 +110,14 @@ export function SessionCall({ sessionId }: { sessionId: string }) {
 
   return <section className="session-call-page">
     <div className="session-call-heading">
-      <div><p className="eyebrow">SKILLSWAP VIDEO SESSION</p><h1>Meet your learning partner</h1><p className="subtitle">Your scheduled session is private to the two people in this match.</p></div>
-      <Link className="button secondary" href={`/sessions/${sessionId}`}>Session details</Link>
+      <div><Link className="ss-back" href={`/sessions/${sessionId}`}>← Session</Link><h1>Video session</h1></div>
     </div>
 
     {error && <div className="call-error" role="alert"><strong>Could not join</strong><p>{error}</p><button className="text-button" onClick={() => setError("")}>Dismiss</button></div>}
     {capability === "checking" && <div className="card call-state" role="status">Checking camera and microphone support…</div>}
     {capability === "unsupported" && <div className="card call-state" role="alert"><h2>Camera and microphone unavailable</h2><p>Use a modern browser on a secure HTTPS connection, then allow camera and microphone access.</p><Link className="button secondary" href={`/sessions/${sessionId}`}>Back to session details</Link></div>}
     {capability === "available" && !credentials && <div className="call-prejoin card">
-      <div className="call-prejoin-copy"><p className="eyebrow">BEFORE YOU JOIN</p><h2>Check your setup</h2><p className="muted">Choose your camera and microphone. You can turn either one off before joining.</p></div>
+      <div className="call-prejoin-copy"><h2>Check your camera and mic</h2></div>
       <PreJoin
         persistUserChoices={false}
         joinLabel={starting ? "Connecting…" : "Join video session"}
@@ -126,7 +126,7 @@ export function SessionCall({ sessionId }: { sessionId: string }) {
         className="skillswap-prejoin"
       />
       {starting && <p className="call-inline-status" role="status">Securely connecting to your session…</p>}
-      <p className="call-privacy-note">Your preview stays on this device until you join. Leaving ends your connection and releases your devices.</p>
+      <p className="call-privacy-note">Only you can see this preview until you join.</p>
     </div>}
     {credentials && choices && <LiveKitRoom
       key={credentials.participantToken}

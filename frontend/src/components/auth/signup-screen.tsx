@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, ShieldCheck } from "lucide-react";
-import { Logo } from "@/components/demo/ui";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { AuthFrame } from "./auth-frame";
 import { signupAction } from "@/lib/auth/actions";
 
 export function SignupScreen() {
@@ -60,34 +60,26 @@ export function SignupScreen() {
   }
   const disabled = status === "loading" || status === "success";
   const finished = status === "confirmation" || status === "success";
-  return <>
-    <Logo href="/login" />
-    <section className="auth-card card" aria-labelledby="signup-title">
-      <h1 id="signup-title">Start your skill journey</h1>
-      <p className="subtitle">Share what you know. Learn what you love.</p>
-      {finished ? <div className="feedback signup-success" role="status" tabIndex={-1} ref={feedback}>
-        <CheckCircle2 size={25} aria-hidden="true" />
-        <h2>{status === "success" ? "Your account is ready" : "Check your email"}</h2>
-        <p>{status === "success" ? "Taking you to your dashboard…" : "If this address is eligible for registration, you’ll receive a confirmation email. Follow its link to finish creating your account. Already registered? Sign in below."}</p>
-      </div> : <form onSubmit={submit} noValidate aria-busy={disabled}>
-        <label htmlFor="signup-name">Your name</label>
-        <input id="signup-name" name="name" autoComplete="name" placeholder="Your name" required maxLength={80} disabled={disabled} aria-describedby="name-help" />
-        <small id="name-help" className="muted">This is your display name. You can change it in your profile.</small>
-        <label htmlFor="signup-email">Email address</label>
-        <input id="signup-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required disabled={disabled} />
-        <label htmlFor="signup-password">Password</label>
-        <div className="password-field">
-          <input id="signup-password" name="password" type={visible ? "text" : "password"} autoComplete="new-password" placeholder="Create a password" required minLength={15} disabled={disabled} aria-describedby="password-help" />
-          <button type="button" onClick={() => setVisible(v=>!v)} aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible}>{visible ? <EyeOff size={20} /> : <Eye size={20} />}</button>
-        </div>
-        <small id="password-help" className="muted">Use at least 15 characters, up to 72 UTF-8 bytes. Known breached passwords are blocked. Supabase manages your password.</small>
-        <label htmlFor="signup-confirm">Confirm password</label>
-        <input id="signup-confirm" name="confirmPassword" type={visible ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" required disabled={disabled} />
-        {error && <div className="error-feedback" role="alert" tabIndex={-1} ref={feedback}>{error}</div>}
-        <button className="button full" type="submit" disabled={disabled}>{status === "loading" && <LoaderCircle className="auth-spinner" size={18} aria-hidden="true" />}{status === "loading" ? "Creating account…" : "Create account"}</button>
-        <p className="auth-security-note"><ShieldCheck size={14} aria-hidden="true" /> Your password stays with Supabase Auth.</p>
-      </form>}
-      <p className="auth-footer">Already have an account? <Link href="/login">Sign in</Link></p>
-    </section>
-  </>;
+  return <AuthFrame pose={finished ? "cheer" : "stand"} label="Create your SkillSwap account">
+    {finished ? <div className="login-done" role="status" tabIndex={-1} ref={feedback}>
+      <h1>{status === "success" ? "You’re in" : "Check your email"}</h1>
+      <p>{status === "success" ? "Taking you to SkillSwap…" : "Open the link we sent to finish setting up your account."}</p>
+    </div> : <form onSubmit={submit} noValidate aria-busy={disabled}>
+      <label className="sr-only" htmlFor="signup-name">Your name</label>
+      <input className="login-input" id="signup-name" name="name" autoComplete="name" placeholder="Name" required maxLength={80} disabled={disabled} />
+      <label className="sr-only" htmlFor="signup-email">Email</label>
+      <input className="login-input" id="signup-email" name="email" type="email" autoComplete="email" placeholder="Email" required disabled={disabled} />
+      <div className="login-password">
+        <label className="sr-only" htmlFor="signup-password">Password</label>
+        <input className="login-input" id="signup-password" name="password" type={visible ? "text" : "password"} autoComplete="new-password" placeholder="Password" required minLength={15} disabled={disabled} aria-describedby="password-help" />
+        <button type="button" className="login-eye" onClick={() => setVisible(v => !v)} aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+      </div>
+      <label className="sr-only" htmlFor="signup-confirm">Confirm password</label>
+      <input className="login-input" id="signup-confirm" name="confirmPassword" type={visible ? "text" : "password"} autoComplete="new-password" placeholder="Confirm password" required disabled={disabled} />
+      <small id="password-help" className="login-hint">At least 15 characters.</small>
+      {error && <div className="login-error" role="alert" tabIndex={-1} ref={feedback}>{error}</div>}
+      <button className="login-submit" type="submit" disabled={disabled}>{status === "loading" && <LoaderCircle className="login-spinner" size={18} aria-hidden="true" />}{status === "loading" ? "Creating account" : "Create account"}</button>
+    </form>}
+    <div className="login-links login-links-center"><span>Have an account?</span><Link href="/login">Sign in</Link></div>
+  </AuthFrame>;
 }

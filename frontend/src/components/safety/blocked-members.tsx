@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { blockUser, loadBlockedProfiles } from "@/lib/discovery/client";
+import { PageHeader, Empty, Avatar } from "@/components/ui/simple";
 
 type BlockedProfile = { user_id: string; display_name: string; created_at: string };
 export function BlockedMembers() {
@@ -28,15 +29,16 @@ export function BlockedMembers() {
     finally { setBusy(null); }
   }
 
-  return <>
-    <p className="eyebrow">ACCOUNT SETTINGS</p><h1>Blocked members</h1>
-    <p className="subtitle">Members you block are hidden from each other’s discovery, matches, messages, and sessions.</p>
-    {error && <p className="error-feedback" role="alert">{error}</p>}{notice && <p className="feedback" role="status">{notice}</p>}
-    {loading && <p className="card empty" role="status">Loading blocked members…</p>}
-    {!loading && !profiles.length && !error && <div className="card empty"><h2>No blocked members</h2><p>People you block will be listed here.</p><Link href="/discover">Discover partners</Link></div>}
-    <div className="blocked-members-list">{profiles.map(profile => <article className="card blocked-member" key={profile.user_id}>
-      <div className="avatar" aria-hidden="true">{profile.display_name[0]}</div><div><h2>{profile.display_name}</h2><p className="muted">Blocked {new Date(profile.created_at).toLocaleDateString()}</p></div>
-      <button className="button secondary" disabled={busy === profile.user_id} onClick={() => void unblock(profile)}>{busy === profile.user_id ? "Updating…" : "Unblock"}</button>
-    </article>)}</div>
-  </>;
+  return <div className="ss-page">
+    <PageHeader title="Blocked" pose="stand" />
+    {error && <p className="ss-error" role="alert">{error}</p>}{notice && <p className="ss-note" role="status">{notice}</p>}
+    {loading && <p className="ss-loading" role="status">Loading…</p>}
+    {!loading && !profiles.length && !error && <Empty pose="cheer" title="You haven’t blocked anyone"><Link className="ss-btn-ghost" href="/dashboard">Back to Discover</Link></Empty>}
+    {!!profiles.length && <div className="ss-card blocked-list">{profiles.map(profile => <div className="blocked-row" key={profile.user_id}>
+      <Avatar name={profile.display_name} size={40} />
+      <div><strong>{profile.display_name}</strong><span className="ss-muted">Blocked {new Date(profile.created_at).toLocaleDateString()}</span></div>
+      <button className="ss-btn-ghost" disabled={busy === profile.user_id} onClick={() => void unblock(profile)}>{busy === profile.user_id ? "Updating…" : "Unblock"}</button>
+    </div>)}</div>}
+    {!!profiles.length && <p className="ss-muted">Blocked people can’t see you, match with you, or message you.</p>}
+  </div>;
 }

@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { loadMatches, loadMessages, loadRealtimeToken, sendMessage, type MatchSummary, type PersistedMessage } from "@/lib/discovery/client";
 import { createClient } from "@/lib/supabase/client";
+import { getSupabaseConfig } from "@/lib/supabase/config";
+import { ArrowLeft, CalendarDays, RefreshCw, SendHorizontal } from "lucide-react";
 import { SafetyActions } from "@/components/safety/safety-actions";
+import { Avatar, Empty, MoreMenu } from "@/components/ui/simple";
 
 type RealtimeStatus = "connecting" | "connected" | "reconnecting" | "offline";
 
@@ -27,6 +30,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
   const [notice, setNotice] = useState("");
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("connecting");
   const [retry, setRetry] = useState(0);
+  const [realtimeConfigured] = useState(() => { try { getSupabaseConfig(); return true; } catch { return false; } });
   const active = useMemo(() => selectedId ? matches.find(match => match.id === selectedId) : matches[0], [matches, selectedId]);
   const loadingConversation = Boolean(active && loadedFor !== active.id && !error);
 
@@ -60,6 +64,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
   useEffect(() => {
     if (!active) { setRealtimeStatus("offline"); return; }
     const matchId = active.id;
+    if (!realtimeConfigured) return;
     const client = createClient();
     let channel: ReturnType<typeof client.channel> | null = null;
     let stopped = false;
@@ -134,7 +139,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
       clearTimers();
       if (channel) void client.removeChannel(channel);
     };
-  }, [active?.id]);
+  }, [active?.id, realtimeConfigured]);
 
   async function refresh() {
     if (!active) {
@@ -169,29 +174,52 @@ export function Messages({ selectedId }: { selectedId?: string }) {
     finally { setSending(false); }
   }
 
-  return <>
-    <h1>Messages</h1><p className="subtitle">Say hello. Find your rhythm. Learn together.</p>
-    <div className="messenger card">
-      <aside className="conversation-list"><h2>Your conversations</h2>
-        {matches.map(match => <Link href={`/messages/${match.id}`} className={`conversation ${match.id === active?.id ? "selected" : ""}`} key={match.id}>
-          <span className="avatar" aria-hidden="true">{match.partner.display_name[0]}</span><div><strong>{match.partner.display_name}</strong><p>Open your conversation</p></div><span>›</span>
+  const time = (value: string) => new Date(value).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return <div className={`ss-page chat-page${selectedId ? " has-selection" : ""}`}>
+    <div className="chat ss-card">
+      <aside className="chat-list" aria-label="Conversations">
+        <h1>Messages</h1>
+        {matches.map(match => <Link href={`/messages/${match.id}`} className={`chat-person${match.id === active?.id ? " is-active" : ""}`} aria-current={match.id === active?.id ? "page" : undefined} key={match.id}>
+          <Avatar name={match.partner.display_name} src={match.partner.avatar_url} size={40} />
+          <span><strong>{match.partner.display_name}</strong></span>
         </Link>)}
-        {!loading && !error && !matches.length && <p className="muted">Your conversations will appear here.</p>}
+        {loading && !matches.length && <p className="ss-muted chat-list-note">Loading…</p>}
+        {!loading && !error && !matches.length && <p className="ss-muted chat-list-note">No conversations yet.</p>}
       </aside>
-      <section className="message-panel">
+      <section className="chat-panel">
         {active ? <>
-          <div className="message-header"><span className="avatar" aria-hidden="true">{active.partner.display_name[0]}</span><div><h2>{active.partner.display_name}</h2><small className="muted">Matched {new Date(active.created_at).toLocaleDateString()}</small><small className="muted" role="status" aria-live="polite">{realtimeStatus === "connected" ? "Live updates on" : realtimeStatus === "connecting" ? "Connecting to live updates…" : realtimeStatus === "reconnecting" ? "Reconnecting…" : "Live updates unavailable"}</small></div><Link className="button secondary" href="/sessions">Schedule a session</Link><button className="button secondary" type="button" onClick={() => void refresh()}>Refresh</button></div>
-          <SafetyActions targetId={active.partner.id} matchId={active.id} onBlocked={() => router.push("/matches")} />
-          <div className="message-history">
-            {loadedFor === active.id && cursor && <button className="text-button" type="button" onClick={() => void loadOlder()}>Load earlier messages</button>}
-            {(loading || loadingConversation) && <p className="muted" role="status">Loading conversation…</p>}
-            {!loading && loadedFor === active.id && !messages.length && <p className="empty">Start with a hello and a skill you’d like to learn.</p>}
-            {loadedFor === active.id && messages.map(message => <div key={message.id} className={`message ${message.mine ? "mine" : ""}`}><p>{message.body}</p><small>{new Date(message.created_at).toLocaleString()}</small></div>)}
+          <header className="chat-head">
+            <Link href="/messages" className="ss-icon-btn chat-back" aria-label="All conversations"><ArrowLeft size={18} aria-hidden="true" /></Link>
+            <Avatar name={active.partner.display_name} src={active.partner.avatar_url} size={38} />
+            <div className="chat-head-name">
+              <strong>{active.partner.display_name}</strong>
+              <span className={`chat-live chat-live-${realtimeConfigured ? realtimeStatus : "offline"}`} role="status" aria-live="polite">{!realtimeConfigured ? "Refresh for new messages" : realtimeStatus === "connected" ? "Live" : realtimeStatus === "connecting" ? "Connecting…" : realtimeStatus === "reconnecting" ? "Reconnecting…" : "Refresh for new messages"}</span>
+            </div>
+            <Link className="ss-icon-btn" href="/sessions" aria-label="Schedule a session" title="Schedule a session"><CalendarDays size={18} aria-hidden="true" /></Link>
+            <button className="ss-icon-btn" type="button" onClick={() => void refresh()} aria-label="Refresh conversation" title="Refresh"><RefreshCw size={17} aria-hidden="true" /></button>
+            <MoreMenu label={`More options for ${active.partner.display_name}`}>
+              <SafetyActions targetId={active.partner.id} matchId={active.id} onBlocked={() => router.push("/matches")} />
+            </MoreMenu>
+          </header>
+          <div className="chat-history">
+            {loadedFor === active.id && cursor && <button className="ss-btn-quiet chat-older" type="button" onClick={() => void loadOlder()}>Load earlier messages</button>}
+            {(loading || loadingConversation) && <p className="ss-loading" role="status">Loading conversation…</p>}
+            {!loading && loadedFor === active.id && !messages.length && <Empty pose="cheer" title={`Say hi to ${active.partner.display_name}`} />}
+            {loadedFor === active.id && messages.map(message => <div key={message.id} className={`chat-bubble${message.mine ? " is-mine" : ""}`}><p>{message.body}</p><time dateTime={message.created_at}>{time(message.created_at)}</time></div>)}
           </div>
-          <form className="message-compose" onSubmit={submit}><input aria-label="Message" placeholder="Write a message…" maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} /><button className="button" disabled={!draft.trim() || sending}>{sending ? "Sending…" : <>Send <span aria-hidden="true">↑</span></>}</button></form>
-          {error && <p className="error-feedback" role="alert">{error}</p>}{notice && <p className="chat-note" role="status">{notice}</p>}
-        </> : <div className="empty">{error && <p className="error-feedback" role="alert">{error}</p>}<h2>{loading ? "Loading conversations…" : error ? "Conversations could not be loaded" : selectedId ? "Conversation unavailable" : "Your conversations will appear here."}</h2>{error && <button className="button" type="button" onClick={() => void refresh()}>Try again</button>}{!error && <Link className="button" href="/discover">Find a partner</Link>}</div>}
+          {error && <p className="ss-error chat-error" role="alert">{error}</p>}
+          {notice && <p className="sr-only" role="status">{notice}</p>}
+          <form className="chat-compose" onSubmit={submit}>
+            <input className="ss-input" aria-label="Message" placeholder="Message" maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} />
+            <button className="ss-btn" disabled={!draft.trim() || sending} aria-label={sending ? "Sending" : "Send"}><SendHorizontal size={17} aria-hidden="true" /></button>
+          </form>
+        </> : <div className="chat-empty">
+          {error && <p className="ss-error" role="alert">{error}</p>}
+          <Empty pose={error ? "think" : "read"} title={loading ? "Loading…" : error ? "Couldn’t load conversations" : selectedId ? "This conversation isn’t available" : matches.length ? "Pick a conversation" : "No conversations yet"}>
+            {error ? <button className="ss-btn-ghost" type="button" onClick={() => void refresh()}>Try again</button> : !matches.length && !loading && <Link className="ss-btn" href="/dashboard">Find someone to swap with</Link>}
+          </Empty>
+        </div>}
       </section>
     </div>
-  </>;
+  </div>;
 }

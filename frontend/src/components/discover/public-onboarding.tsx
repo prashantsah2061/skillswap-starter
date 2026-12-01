@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Badge } from "@/components/demo/ui";
+import { X } from "lucide-react";
+import { PageHeader, Avatar, Chips } from "@/components/ui/simple";
+import { ProfileTabs } from "@/components/ui/profile-tabs";
 import { loadPublicOnboarding, savePublicOnboarding, PublicApiError, type PublicSkill, type PublicSelection } from "@/lib/discovery/client";
 
 export function PublicOnboarding() {
@@ -49,45 +51,52 @@ export function PublicOnboarding() {
     } finally { setSaving(false); }
   }
   function retry() { setLoading(true); setReady(false); setSaved(false); setReload(value => value + 1); }
-  return <>
-    <p className="eyebrow">A SWAP GOES BOTH WAYS</p>
-    <h1>Your public skill profile</h1>
-    <p className="subtitle">Choose what other signed-in members can see and what you’d like to exchange.</p>
-    {loading ? <p className="card empty" role="status">Loading your saved public profile…</p> : <form className="profile-layout" onSubmit={save}>
-      <aside className="card profile-preview">
-        <Badge tone="mint">Visible to members</Badge>
-        <h2>{name || "Your public name"}</h2><p>{bio || "Write a public introduction."}</p>
-        <p>Your private account profile stays separate. Nothing is copied or published automatically.</p>
-        <Link className="text-button" href="/profile">Back to account profile →</Link>
+  const skillName = (skillId: string) => catalog.find(skill => skill.id === skillId)?.name || "Unavailable skill";
+  const chipsFor = (direction: "teach" | "learn") => selections.filter(row => row.direction === direction).map(row => ({ id: row.skill_id, name: skillName(row.skill_id) }));
+  const MEET = { online: "Online", in_person: "In person", either: "Either" } as const;
+  return <div className="ss-page">
+    <PageHeader title="Profile" pose="read"><ProfileTabs current="skills" /></PageHeader>
+    {loading ? <p className="ss-loading" role="status">Loading your profile…</p> : <form className="profile-grid" onSubmit={save}>
+      <aside className="ss-card profile-card" aria-label="How others see you">
+        <span className="ss-label">How others see you</span>
+        <Avatar name={name || "?"} size={64} />
+        <h2>{name || "Your name"}</h2>
+        {bio && <p className="person-bio">{bio}</p>}
+        {preference && <span className="ss-muted">{preference === "either" ? "Online or in person" : MEET[preference]}</span>}
+        {chipsFor("teach").length > 0 && <div className="profile-card-skills"><span className="ss-label">Teaches</span><Chips items={chipsFor("teach")} tone="teach" /></div>}
+        {chipsFor("learn").length > 0 && <div className="profile-card-skills"><span className="ss-label">Wants to learn</span><Chips items={chipsFor("learn")} tone="learn" /></div>}
       </aside>
-      <section className="card profile-form">
-        <h2>Teach what you know. Learn something new.</h2>
-        <fieldset disabled={!ready || saving}>
-          <label>Public display name<input required minLength={2} maxLength={80} value={name} onChange={event => { setName(event.target.value); setSaved(false); }} /></label>
-          <label>Public bio (optional)<textarea rows={3} maxLength={500} value={bio} onChange={event => { setBio(event.target.value); setSaved(false); }} /></label>
-          <label>How would you like to meet? (optional)<select value={preference} onChange={event => { setPreference(event.target.value as typeof preference); setSaved(false); }}><option value="">No preference selected</option><option value="online">Online</option><option value="in_person">In person</option><option value="either">Either</option></select></label>
-          {(["teach", "learn"] as const).map(direction => <fieldset key={direction}>
-            <legend>{direction === "teach" ? "Skills you can teach" : "Skills you want to learn"}</legend>
-            <div className="editable-skills">{selections.filter(row => row.direction === direction).map(row => <span className={`badge ${direction === "teach" ? "blue" : "mint"}`} key={row.skill_id}>
-              {catalog.find(skill => skill.id === row.skill_id)?.name || "Unavailable catalog skill"}
-              <label className="skill-level">Current level<select aria-label={`${catalog.find(skill => skill.id === row.skill_id)?.name || "Skill"} ${direction} current level`} value={row.level} onChange={event => { const level = event.target.value as PublicSelection["level"]; setSelections(value => value.map(item => item.skill_id === row.skill_id && item.direction === direction ? { ...item, level } : item)); setSaved(false); }}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>
-              {direction === "learn" && <label className="skill-level">Goal (optional)<select aria-label={`${catalog.find(skill => skill.id === row.skill_id)?.name || "Skill"} learning goal level`} value={row.goal_level || ""} onChange={event => { const goal_level = (event.target.value || null) as PublicSelection["goal_level"]; setSelections(value => value.map(item => item.skill_id === row.skill_id && item.direction === direction ? { ...item, goal_level } : item)); setSaved(false); }}><option value="">Not sure yet</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>}
-              <button type="button" aria-label={`Remove ${catalog.find(skill => skill.id === row.skill_id)?.name || "skill"} from ${direction}`} onClick={() => { setSelections(value => value.filter(item => item !== row)); setSaved(false); }}>×</button>
-            </span>)}</div>
-            <select aria-label={`Add a skill to ${direction}`} value="" onChange={event => { const skill_id = event.target.value; if (skill_id) { setSelections(value => [...value, { skill_id, direction, level: "beginner", goal_level: null }]); setSaved(false); } }}>
+      <section className="ss-card profile-form-card">
+        <fieldset className="profile-fields" disabled={!ready || saving}>
+          <label className="ss-field">Name<input className="ss-input" required minLength={2} maxLength={80} value={name} onChange={event => { setName(event.target.value); setSaved(false); }} /></label>
+          <label className="ss-field">About you<textarea className="ss-textarea" rows={3} maxLength={500} placeholder="A line or two about you" value={bio} onChange={event => { setBio(event.target.value); setSaved(false); }} /></label>
+          <div className="ss-field" role="group" aria-label="How you like to meet">How you like to meet
+            <div className="ss-seg">{(["online", "in_person", "either"] as const).map(value => <button type="button" key={value} aria-pressed={preference === value} onClick={() => { setPreference(current => current === value ? "" : value); setSaved(false); }}>{MEET[value]}</button>)}</div>
+          </div>
+          {(["teach", "learn"] as const).map(direction => <fieldset key={direction} className="profile-skillset">
+            <legend className="ss-field">{direction === "teach" ? "I can teach" : "I want to learn"}</legend>
+            {selections.filter(row => row.direction === direction).map(row => <div className={`profile-skill profile-skill-${direction}`} key={row.skill_id}>
+              <strong>{skillName(row.skill_id)}</strong>
+              <select className="ss-select" aria-label={`${skillName(row.skill_id)} ${direction} current level`} value={row.level} onChange={event => { const level = event.target.value as PublicSelection["level"]; setSelections(value => value.map(item => item.skill_id === row.skill_id && item.direction === direction ? { ...item, level } : item)); setSaved(false); }}><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select>
+              {direction === "learn" && <select className="ss-select" aria-label={`${skillName(row.skill_id)} learning goal level`} value={row.goal_level || ""} onChange={event => { const goal_level = (event.target.value || null) as PublicSelection["goal_level"]; setSelections(value => value.map(item => item.skill_id === row.skill_id && item.direction === direction ? { ...item, goal_level } : item)); setSaved(false); }}><option value="">Goal: not sure</option><option value="beginner">Goal: beginner</option><option value="intermediate">Goal: intermediate</option><option value="advanced">Goal: advanced</option></select>}
+              <button type="button" className="ss-icon-btn profile-skill-remove" aria-label={`Remove ${skillName(row.skill_id)} from ${direction}`} onClick={() => { setSelections(value => value.filter(item => item !== row)); setSaved(false); }}><X size={16} aria-hidden="true" /></button>
+            </div>)}
+            <select className="ss-select profile-add" aria-label={`Add a skill to ${direction}`} value="" onChange={event => { const skill_id = event.target.value; if (skill_id) { setSelections(value => [...value, { skill_id, direction, level: "beginner", goal_level: null }]); setSaved(false); } }}>
               <option value="">+ Add a skill</option>
               {catalog.filter(skill => !selections.some(row => row.skill_id === skill.id && row.direction === direction)).map(skill => <option value={skill.id} key={skill.id}>{skill.name}</option>)}
             </select>
           </fieldset>)}
-          {!catalog.length && ready && <p className="feedback">The skill catalog is empty. Ask the team to configure the development catalog before continuing.</p>}
-          <p className="muted">Saving publishes this name, bio, and selected skills to signed-in members.</p>
-          <button className="button lime" disabled={!catalog.length}>{saving ? "Saving…" : "Save public profile and skills"}</button>
+          {!catalog.length && ready && <p className="ss-error">No skills are set up yet.</p>}
+          <div className="profile-save">
+            <button className="ss-btn" disabled={!catalog.length}>{saving ? "Saving…" : "Save"}</button>
+            {!saving && <button type="button" className="ss-btn-quiet" onClick={retry}>Undo changes</button>}
+          </div>
+          <p className="ss-muted">Signed-in members can see this.</p>
         </fieldset>
-        {error && <p className="error-feedback" role="alert">{error}</p>}
-        {authPath && <Link className="button" href={authPath}>{authPath === "/mfa" ? "Verify your second factor" : "Sign in again"}</Link>}
-        {!saving && <button type="button" className="text-button" onClick={retry}>Reload saved choices</button>}
-        {saved && <p className="feedback" role="status">Public profile and skills saved. <Link href="/discover">Discover partners →</Link></p>}
+        {error && <p className="ss-error" role="alert">{error}</p>}
+        {authPath && <Link className="ss-btn" href={authPath}>{authPath === "/mfa" ? "Verify sign-in" : "Sign in again"}</Link>}
+        {saved && <p className="ss-note" role="status">Saved. <Link href="/dashboard">Find people →</Link></p>}
       </section>
     </form>}
-  </>;
+  </div>;
 }

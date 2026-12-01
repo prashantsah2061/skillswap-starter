@@ -5,46 +5,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { ArrowRight, Check, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, CircleAlert } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, LoaderCircle, CircleAlert } from "lucide-react";
 import { Logo } from "@/components/demo/ui";
 import { loginAction, googleAction } from "@/lib/auth/actions";
-import { SkillAvatar } from "./skill-avatar";
-import { communitySkills } from "./skill-community-data";
-import { LoginAtmosphere } from "./login-atmosphere";
+import { ReadingGirl } from "./reading-girl";
 import "./login.css";
-
-function LoginMascot({ covered, typing }: { covered: boolean; typing: boolean }) {
-  const reduced = useReducedEffects();
-  return <motion.svg className="login-mascot" viewBox="0 0 160 136" role="img" aria-label="A friendly SkillSwap character">
-    <ellipse cx="80" cy="126" rx="43" ry="6" fill="#5b477d" opacity=".1" />
-    <motion.g animate={reduced ? undefined : { y: [0, -3, 0] }} transition={{ duration: 3.8, repeat: Infinity, ease: "easeInOut" }}>
-      <path d="M42 80c0-24 17-39 38-39s38 15 38 39v31H42Z" fill="#a48bd1" />
-      <path d="M51 75c0-23 12-39 29-39s29 16 29 39v13H51Z" fill="#f1c9a9" />
-      <path d="M49 62c3-21 13-34 31-34s28 13 31 34c-8-7-16-13-21-25-8 12-22 21-41 25Z" fill="#554569" />
-      <path d="M55 91c9 9 41 9 50 0v20H55Z" fill="#9479c3" />
-      <motion.g animate={covered ? { opacity: 0 } : { opacity: 1 }} transition={{ duration: reduced ? 0 : .18 }}>
-        <ellipse cx={typing ? 66 : 69} cy="70" rx="2.8" ry="4" fill="#393344" />
-        <ellipse cx={typing ? 88 : 91} cy="70" rx="2.8" ry="4" fill="#393344" />
-        <path d="M73 81q7 6 14 0" fill="none" stroke="#995f65" strokeWidth="2" strokeLinecap="round" />
-      </motion.g>
-      <AnimatePresence>
-        {covered && <motion.g key="hands" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 5 }} transition={{ duration: reduced ? 0 : .2 }}>
-          <path d="M54 78c-3-12 0-19 6-19 5 0 7 5 8 12l1 10" fill="#f1c9a9" stroke="#dcaa8f" strokeWidth="2" />
-          <path d="M106 78c3-12 0-19-6-19-5 0-7 5-8 12l-1 10" fill="#f1c9a9" stroke="#dcaa8f" strokeWidth="2" />
-        </motion.g>}
-      </AnimatePresence>
-      <motion.g className="login-mascot-wave" initial={{ rotate: 0 }} animate={reduced ? { rotate: 0 } : { rotate: [0, -25, 9, -22, 0] }} transition={{ duration: reduced ? 0 : 1.05, delay: reduced ? 0 : .25, ease: "easeInOut" }} style={{ transformOrigin: "116px 88px" }}>
-        <path d="M108 89q8-9 13-21l8 4q-3 14-11 23" fill="#f1c9a9" stroke="#dcaa8f" strokeWidth="2" strokeLinejoin="round" />
-      </motion.g>
-    </motion.g>
-  </motion.svg>;
-}
 
 function LoginContent({ oauthError, confirmationError, signInNotice }: { oauthError: boolean; confirmationError: boolean; signInNotice: boolean }) {
   const router = useRouter();
   const reduced = useReducedEffects();
   const [visible, setVisible] = useState(false);
-  const [typing, setTyping] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "oauth" | "success" | "error">(oauthError || confirmationError ? "error" : "idle");
   const [error, setError] = useState(confirmationError ? "This email link could not be verified. If you already confirmed your email, sign in below. Otherwise, use the latest confirmation email." : oauthError ? "Sign-in couldn’t be completed. Please try again or sign in with email." : "");
   const destination = useRef("/dashboard");
@@ -54,7 +24,7 @@ function LoginContent({ oauthError, confirmationError, signInNotice }: { oauthEr
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     if (status !== "success") return;
-    const timeout = setTimeout(() => { router.replace(destination.current); router.refresh(); }, reduced ? 200 : 850);
+    const timeout = setTimeout(() => { router.replace(destination.current); router.refresh(); }, reduced ? 200 : 1700);
     return () => clearTimeout(timeout);
   }, [status, router, reduced]);
   useEffect(() => { if (status === "error") errorRef.current?.focus(); }, [status, error]);
@@ -94,39 +64,36 @@ function LoginContent({ oauthError, confirmationError, signInNotice }: { oauthEr
     }
   }
   const disabled = status === "loading" || status === "oauth" || status === "success";
-  return <LoginAtmosphere>
-    <main className="login-layout">
-      <section className="login-story" aria-label="About SkillSwap">
-        <Logo href="/login" />
-        <h1>Learn. Share. Connect.</h1>
-        <div className="login-skill-art" aria-hidden="true">
-          {[communitySkills[0], communitySkills[3], communitySkills[8]].map((skill, index) => <div key={skill.id} className={`login-skill login-skill-${index + 1}`}><SkillAvatar skill={skill} /></div>)}
-          <div className="login-art-logo"><Logo href="/login" /></div>
-          <span className="login-art-orbit" />
-        </div>
-      </section>
-
-      <section className="login-form-section" aria-labelledby="login-title">
-        <div className="login-mobile-brand"><Logo href="/login" /></div>
-        <LoginMascot covered={!visible} typing={typing} />
-        <div className="login-form-card">
-          <h2 id="login-title">Welcome back,</h2>
-          {signInNotice && <div className="login-notice" role="status"><Mail size={18} aria-hidden="true" /><p>Finish signing in with your email and password. Your email may already be confirmed, even though automatic sign-in couldn’t finish.</p></div>}
-          <form onSubmit={submit} noValidate aria-busy={disabled}>
-            <div className="login-field"><label htmlFor="login-email">Email</label><div className="login-input-wrap"><Mail size={18} aria-hidden="true" /><input id="login-email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required disabled={disabled} aria-describedby={error ? "login-error" : undefined} onChange={() => setTyping(true)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} /></div></div>
-            <div className="login-field"><label htmlFor="login-password">Password</label><div className="login-input-wrap"><LockKeyhole size={18} aria-hidden="true" /><input id="login-password" name="password" type={visible ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" required disabled={disabled} aria-describedby={error ? "login-error" : undefined} onChange={() => setTyping(true)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} /><button type="button" className="login-eye" aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible} onClick={() => setVisible(v => !v)}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>
-            <div className="login-options"><span /><Link href="/forgot-password">Forgot password?</Link></div>
-            <AnimatePresence initial={false}>{error && <motion.div key="error" id="login-error" className="login-error" role="alert" ref={errorRef} tabIndex={-1} initial={{ opacity: 0, y: reduced ? 0 : -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><CircleAlert size={17} /><span>{error}</span></motion.div>}</AnimatePresence>
-            <motion.button className="login-submit" type="submit" disabled={disabled} whileHover={disabled || reduced ? undefined : { y: -1 }} whileTap={disabled || reduced ? undefined : { scale: .99 }}><AnimatePresence mode="wait" initial={false}><motion.span key={status === "success" ? "success" : status === "loading" ? "loading" : "idle"} className="inline-flex items-center justify-center gap-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .12 }}>{status === "loading" ? <><LoaderCircle size={18} className="login-spinner" />Signing in…</> : status === "success" ? <><Check size={20} />You’re in! Taking you there…</> : <>Sign in <ArrowRight size={17} /></>}</motion.span></AnimatePresence></motion.button>
-            <span className="sr-only" role="status">{status === "success" ? "Signed in successfully. Redirecting to dashboard." : status === "oauth" ? "Connecting to Google. Please wait." : status === "loading" ? "Signing in. Please wait." : ""}</span>
-          </form>
-          <div className="login-divider"><span />or<span /></div>
-          <button type="button" className="login-google" onClick={googleLogin} disabled={disabled}>{status === "oauth" ? <LoaderCircle size={18} className="login-spinner" /> : <GoogleIcon />} {status === "oauth" ? "Connecting to Google…" : "Continue with Google"}</button>
-          <p className="login-signup">New here? <Link href="/signup">Sign up</Link></p>
+  return <div className="login-page">
+    <main className="login-stage">
+      <ReadingGirl leaving={status === "success"} />
+      <section className="login-card" aria-label="Sign in to SkillSwap">
+        <div className="login-brand"><Logo href="/login" /></div>
+        {signInNotice && <p className="login-notice" role="status">Your email may already be confirmed. Sign in to finish.</p>}
+        <form onSubmit={submit} noValidate aria-busy={disabled}>
+          <label className="sr-only" htmlFor="login-email">Email</label>
+          <input className="login-input" id="login-email" name="email" type="email" autoComplete="email" placeholder="Email" required disabled={disabled} aria-describedby={error ? "login-error" : undefined} />
+          <div className="login-password">
+            <label className="sr-only" htmlFor="login-password">Password</label>
+            <input className="login-input" id="login-password" name="password" type={visible ? "text" : "password"} autoComplete="current-password" placeholder="Password" required disabled={disabled} aria-describedby={error ? "login-error" : undefined} />
+            <button type="button" className="login-eye" aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible} onClick={() => setVisible(v => !v)}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          </div>
+          <AnimatePresence initial={false}>{error && <motion.div key="error" id="login-error" className="login-error" role="alert" ref={errorRef} tabIndex={-1} initial={{ opacity: 0, y: reduced ? 0 : -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><CircleAlert size={16} aria-hidden="true" /><span>{error}</span></motion.div>}</AnimatePresence>
+          <div className="login-actions">
+            <motion.button className="login-submit" type="submit" disabled={disabled} whileTap={disabled || reduced ? undefined : { scale: .98 }}>
+              {status === "loading" ? <><LoaderCircle size={18} className="login-spinner" aria-hidden="true" />Signing in</> : status === "success" ? <><Check size={18} aria-hidden="true" />Welcome back</> : <>Sign in <ArrowRight size={17} aria-hidden="true" /></>}
+            </motion.button>
+            <button type="button" className="login-google" onClick={googleLogin} disabled={disabled} aria-label="Continue with Google" title="Continue with Google">{status === "oauth" ? <LoaderCircle size={18} className="login-spinner" /> : <GoogleIcon />}</button>
+          </div>
+          <span className="sr-only" role="status">{status === "success" ? "Signed in successfully. Redirecting to dashboard." : status === "oauth" ? "Connecting to Google. Please wait." : status === "loading" ? "Signing in. Please wait." : ""}</span>
+        </form>
+        <div className="login-links">
+          <Link href="/signup">Create account</Link>
+          <Link href="/forgot-password" className="login-forgot">Forgot password?</Link>
         </div>
       </section>
     </main>
-  </LoginAtmosphere>;
+  </div>;
 }
 
 function GoogleIcon() {

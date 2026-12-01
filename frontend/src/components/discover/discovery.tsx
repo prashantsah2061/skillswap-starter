@@ -3,15 +3,17 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { DiscoverResponse, DiscoveryCandidate, PendingInterest } from "@shared/discovery";
 import { loadDiscovery, loadPendingInterests, loadPublicOnboarding, recordSwipe, PublicApiError, type PublicSkill, type PublicSelection } from "@/lib/discovery/client";
+import { Search, X } from "lucide-react";
 import { SkillCard } from "./skill-card";
+import { PageHeader, Empty, Avatar } from "@/components/ui/simple";
 
-export function Discovery() {
+export function Discovery({ initialSearch = "" }: { initialSearch?: string }) {
   const [result, setResult] = useState<DiscoverResponse | null>(null);
   const [catalog, setCatalog] = useState<PublicSkill[]>([]);
   const [selections, setSelections] = useState<PublicSelection[]>([]);
   const [pending, setPending] = useState<PendingInterest[]>([]);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch);
   const [skillId, setSkillId] = useState("");
   const [mode, setMode] = useState<"" | "online" | "in_person">("");
   const [includeSkipped, setIncludeSkipped] = useState(false);
@@ -121,44 +123,41 @@ export function Discovery() {
       onBlock={id => setResult(current => current ? { ...current, data: current.data.filter(row => row.id !== id) } : current)} />;
   }
 
-  return <>
-    <div className="discovery-heading"><span className="eyebrow">BETTER TOGETHER</span><h1>Meet your next skill partner</h1>
-      <p className="subtitle">Recommendations are people to explore. A match happens only after you both show interest.</p>
+  return <div className="ss-page people-page">
+    <PageHeader title="Find people" pose="think">
+      <form className="ss-search" onSubmit={applySearch} role="search">
+        <Search size={17} aria-hidden="true" />
+        <input className="ss-input" type="search" aria-label="Search by name or skill" placeholder="Name or skill" value={searchInput} maxLength={100} onChange={event => setSearchInput(event.target.value)} />
+      </form>
+      <select className="ss-select people-filter" aria-label="Skill to learn" value={skillId} onChange={event => { resetFeed(); setSkillId(event.target.value); }}>
+        <option value="">Any skill</option>
+        {selections.filter(row => row.direction === "learn").map(row => <option value={row.skill_id} key={row.skill_id}>{catalog.find(item => item.id === row.skill_id)?.name ?? "Saved skill"}</option>)}
+      </select>
+      <select className="ss-select people-filter" aria-label="Meeting preference" value={mode} onChange={event => { resetFeed(); setMode(event.target.value as typeof mode); }}>
+        <option value="">Online or in person</option><option value="online">Online</option><option value="in_person">In person</option>
+      </select>
+      {hasFilters && <button className="ss-btn-quiet" type="button" onClick={clearFilters}><X size={15} aria-hidden="true" /> Clear</button>}
+    </PageHeader>
+
+    <div aria-busy={loading}>
+      {notice?.kind === "matched" && notice.matchId && <div className="ss-note" role="status"><strong>It’s a match with {notice.name}!</strong><Link className="ss-btn" href={`/messages/${notice.matchId}`}>Say hello</Link><button className="ss-btn-quiet" onClick={() => setNotice(null)}>Later</button></div>}
+      {notice?.kind === "pending" && <p className="ss-note" role="status">Sent. You’ll match if {notice.name} is interested too.</p>}
+      {pending.length > 0 && <div className="people-waiting" aria-label="Waiting to hear back">
+        <span className="ss-label">Waiting on</span>
+        {pending.map(item => <span key={item.partner.id} className="people-waiting-person" title={`${item.partner.display_name} hasn’t replied yet`}><Avatar name={item.partner.display_name} size={26} />{item.partner.display_name}</span>)}
+      </div>}
+      {error && <div className="ss-error"><span role="alert">{error}</span>{authPath ? <Link className="ss-btn" href={authPath}>{authPath === "/mfa" ? "Verify sign-in" : "Sign in again"}</Link> : <button className="ss-btn-ghost" onClick={() => reload(result?.meta.next_cursor || null)}>Try again</button>}</div>}
+      {reason && <Empty pose="cheer" title={reason === "PROFILE_REQUIRED" ? "Tell people a bit about you first" : "Add what you teach and want to learn"}><Link className="ss-btn" href="/onboarding">Set up your profile</Link></Empty>}
+      {!loading && !error && result && (!reason || hasFilters) && !result.data.length && <Empty title={hasFilters ? "No one matches that yet" : includeSkipped ? "That’s everyone you skipped" : "No new people right now"}>
+        {hasFilters && <button className="ss-btn-ghost" onClick={clearFilters}>Clear filters</button>}
+        {!includeSkipped && !hasFilters && <button className="ss-btn-ghost" onClick={() => revisitSkipped(true)}>See people you skipped</button>}
+        {includeSkipped && <button className="ss-btn-ghost" onClick={() => revisitSkipped(false)}>Back to new people</button>}
+      </Empty>}
+      {!!reciprocal.length && <section aria-labelledby="reciprocal-heading"><h2 id="reciprocal-heading" className="ss-section-title">You can swap</h2><div className="ss-grid">{reciprocal.map(renderProfile)}</div></section>}
+      {!!oneWay.length && <section aria-labelledby="one-way-heading"><h2 id="one-way-heading" className="ss-section-title">Can teach you</h2><div className="ss-grid">{oneWay.map(renderProfile)}</div></section>}
+      {!!otherMembers.length && <section aria-labelledby="members-heading"><h2 id="members-heading" className="ss-section-title">More people</h2><div className="ss-grid">{otherMembers.map(renderProfile)}</div></section>}
+      {loading && <p className="ss-loading" role="status">{result ? "Loading more…" : "Finding people…"}</p>}
+      {!loading && !error && !!result?.meta.next_cursor && <div className="people-more"><button className="ss-btn-ghost" onClick={() => reload(result.meta.next_cursor)}>Show more people</button></div>}
     </div>
-    <div className="discovery-layout">
-      <aside className="swap-intro card"><h2>A swap goes both ways</h2><p>Teach what you know.<br />Learn something new.<br />Grow together.</p>
-        <div className="swap-skill blue"><span aria-hidden="true">✦</span><div>You teach<strong>Your saved public skills</strong></div></div>
-        <div className="swap-arrows" aria-hidden="true">➜<br /><b>⟵</b></div>
-        <div className="swap-skill green"><span aria-hidden="true">⌘</span><div>You learn<strong>Skills offered by partners</strong></div></div>
-        <Link className="text-button" href="/onboarding">Edit your public profile and skills →</Link>
-      </aside>
-      <div className="profile-stack" aria-busy={loading}>
-        <section className="card discovery-filters" aria-label="Discovery filters">
-          <form className="discovery-search" onSubmit={applySearch}>
-            <label>Search by name or skill<input type="search" value={searchInput} maxLength={100} onChange={event => setSearchInput(event.target.value)} /></label>
-            <button className="button secondary" type="submit">Search</button>
-          </form>
-          <label>Skill to learn<select value={skillId} onChange={event => { resetFeed(); setSkillId(event.target.value); }}><option value="">Any skill</option>{selections.filter(row => row.direction === "learn").map(row => <option value={row.skill_id} key={row.skill_id}>{catalog.find(item => item.id === row.skill_id)?.name ?? "Saved skill"}</option>)}</select></label>
-          <label>Meeting preference<select value={mode} onChange={event => { resetFeed(); setMode(event.target.value as typeof mode); }}><option value="">Any format</option><option value="online">Online</option><option value="in_person">In person</option></select></label>
-          {hasFilters && <button className="text-button" type="button" onClick={clearFilters}>Clear filters</button>}
-        </section>
-        {notice?.kind === "matched" && notice.matchId && <div className="card feedback" role="status"><strong>You matched with {notice.name}!</strong><p>Start a conversation to plan your skill exchange.</p><Link className="button" href={`/messages/${notice.matchId}`}>Send message</Link> <button className="button secondary" onClick={() => setNotice(null)}>Keep exploring</button></div>}
-        {notice?.kind === "pending" && <p className="feedback" role="status">Interest sent. You’ll match if they’re interested too.</p>}
-        {pending.length > 0 && <section className="card pending-interests" aria-label="Pending interests"><h2>Interest sent</h2><p className="muted">These people have not matched with you yet.</p><ul>{pending.map(item => <li key={item.partner.id}>{item.partner.display_name} <span className="badge blue">Waiting for their interest</span><button type="button" className="button secondary" disabled>Interest sent</button></li>)}</ul></section>}
-        {loading && <p className="card empty" role="status">{result ? "Loading more partners…" : "Finding skill partners…"}</p>}
-        {error && <div className="card empty"><p role="alert">{error}</p>{authPath ? <Link className="button" href={authPath}>{authPath === "/mfa" ? "Verify your second factor" : "Sign in again"}</Link> : <button className="button" onClick={() => reload(result?.meta.next_cursor || null)}>Try again</button>}</div>}
-        {reason && <div className="card empty"><h2>{reason === "PROFILE_REQUIRED" ? "Introduce yourself to the community" : "Choose your skill exchange"}</h2><p>Add what you can teach and what you want to learn.</p><Link className="button lime" href="/onboarding">Set up your public profile →</Link></div>}
-        {!loading && !error && result && (!reason || hasFilters) && !result.data.length && <div className="card empty"><h2>{hasFilters ? "No partners found with these filters." : includeSkipped ? "You’ve reached the end of skipped profiles." : "No partners in this queue yet."}</h2>
-          {hasFilters && <button className="button secondary" onClick={clearFilters}>Clear filters</button>}
-          {!includeSkipped && !hasFilters && <><p>Try another skill, or revisit profiles you skipped.</p><button className="button" onClick={() => revisitSkipped(true)}>Revisit skipped profiles</button></>}
-          {includeSkipped && <button className="button secondary" onClick={() => revisitSkipped(false)}>Back to new recommendations</button>}
-        </div>}
-        {!!reciprocal.length && <section aria-labelledby="reciprocal-heading"><h2 id="reciprocal-heading" className="recommendation-heading">Reciprocal skill swaps</h2>{reciprocal.map(renderProfile)}</section>}
-        {!!oneWay.length && <section aria-labelledby="one-way-heading"><h2 id="one-way-heading" className="recommendation-heading">Other potential partners</h2><p className="muted">These people have one relevant skill in common with your goals.</p>{oneWay.map(renderProfile)}</section>}
-        {!!otherMembers.length && <section aria-labelledby="members-heading"><h2 id="members-heading" className="recommendation-heading">More members</h2>{otherMembers.map(renderProfile)}</section>}
-        {!loading && !error && !!result?.meta.next_cursor && <button className="button" onClick={() => reload(result.meta.next_cursor)}>Load more partners</button>}
-        {!loading && !error && !!result?.data.length && !result.meta.next_cursor && <p className="muted">You’ve reached the end of these results.</p>}
-      </div>
-    </div>
-  </>;
+  </div>;
 }

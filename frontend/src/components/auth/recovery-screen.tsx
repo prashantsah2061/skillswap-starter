@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { requestRecoveryAction, resetPasswordAction } from "@/lib/auth/actions";
-import { Logo } from "@/components/demo/ui";
+import { AuthFrame } from "./auth-frame";
 
 export function RecoveryScreen({ reset = false }: { reset?: boolean }) {
   const token = useRef("");
@@ -45,15 +45,28 @@ export function RecoveryScreen({ reset = false }: { reset?: boolean }) {
     } catch { setError("This request could not be completed. Please try again."); }
     finally { setBusy(false); }
   }
-  return <><Logo href="/login" /><section className="auth-card card"><h1>{reset ? "Choose a new password" : "Reset your app password"}</h1>
-    <p className="subtitle">{reset ? "Use a unique passphrase you haven’t used elsewhere." : "We’ll email instructions if the address is eligible."}</p>
-    {!reset && <p className="muted">Google passwords are managed by Google. Use Google’s account recovery for your Google password. This flow resets or adds a SkillSwap password only after email verification.</p>}
-    {!ready ? <p role="status">Preparing recovery form…</p> : done ? <div className="feedback" role="status">{reset ? "Your password has changed. Sign in again with your new password." : "If this address is eligible, you’ll receive a recovery email. Check your inbox and spam folder. If no message arrives, try again later or use Google sign-in."}</div> : invalid ? <div className="error-feedback" role="alert">{error || "Open a valid recovery link from your latest email. Links expire and can be used only once."}</div> : <form onSubmit={submit} noValidate aria-busy={busy}>
-      {!reset ? <label>Email address<input name="email" type="email" autoComplete="email" required disabled={busy} /></label> : <><label htmlFor="new-password">New password</label><div className="password-field"><input id="new-password" name="password" type={visible ? "text" : "password"} autoComplete="new-password" minLength={15} required disabled={busy} aria-describedby="new-password-help" /><button type="button" onClick={()=>setVisible(v=>!v)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? <EyeOff size={20} /> : <Eye size={20} />}</button></div><small id="new-password-help" className="muted">At least 15 characters; up to 72 UTF-8 bytes (Supabase’s limit). Paste and password managers are supported.</small><label>Confirm new password<input name="confirmation" type={visible ? "text" : "password"} autoComplete="new-password" required disabled={busy} /></label><label>Authenticator code (if enabled)<input name="totpCode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} disabled={busy} /></label></>}
-      {error && <p className="error-feedback" role="alert">{error}</p>}<button className="button full" disabled={busy}>{busy && <LoaderCircle size={18} className="auth-spinner" />}{busy ? "Please wait…" : reset ? "Save new password" : "Send recovery email"}</button>
+  return <AuthFrame pose={done ? "cheer" : "think"} label={reset ? "Choose a new password" : "Reset your password"}>
+    <h1 className="login-title">{reset ? "New password" : "Reset password"}</h1>
+    {!ready ? <p className="login-hint" role="status">One moment…</p> : done ? <p className="login-notice" role="status">{reset ? "Password changed. Sign in with your new password." : "If that email has an account, a reset link is on its way."}</p> : invalid ? <p className="login-error" role="alert">{error || "This link has expired or was already used. Request a new one."}</p> : <form onSubmit={submit} noValidate aria-busy={busy}>
+      {!reset ? <><label className="sr-only" htmlFor="recovery-email">Email</label><input className="login-input" id="recovery-email" name="email" type="email" autoComplete="email" placeholder="Email" required disabled={busy} /></> : <>
+        <div className="login-password">
+          <label className="sr-only" htmlFor="new-password">New password</label>
+          <input className="login-input" id="new-password" name="password" type={visible ? "text" : "password"} autoComplete="new-password" placeholder="New password" minLength={15} required disabled={busy} aria-describedby="new-password-help" />
+          <button type="button" className="login-eye" onClick={() => setVisible(v => !v)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+        </div>
+        <label className="sr-only" htmlFor="confirm-password">Confirm new password</label>
+        <input className="login-input" id="confirm-password" name="confirmation" type={visible ? "text" : "password"} autoComplete="new-password" placeholder="Confirm new password" required disabled={busy} />
+        <label className="sr-only" htmlFor="recovery-totp">Authenticator code, if you use one</label>
+        <input className="login-input" id="recovery-totp" name="totpCode" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="Authenticator code (if you use one)" disabled={busy} />
+        <small id="new-password-help" className="login-hint">At least 15 characters.</small>
+      </>}
+      {error && <p className="login-error" role="alert">{error}</p>}
+      <button className="login-submit" disabled={busy}>{busy && <LoaderCircle size={18} className="login-spinner" aria-hidden="true" />}{busy ? "Please wait" : reset ? "Save password" : "Send reset link"}</button>
     </form>}
-    {done && error && <p role="alert" className="error-feedback">{error}</p>}
-    {reset && <p className="auth-footer"><Link href="/forgot-password">Request another recovery email</Link></p>}
-    <p className="auth-footer"><Link href="/login">Back to sign in</Link></p>
-  </section></>;
+    {done && error && <p role="alert" className="login-error">{error}</p>}
+    <div className="login-links login-links-center">
+      {reset && <Link href="/forgot-password">Send a new link</Link>}
+      <Link href="/login">Back to sign in</Link>
+    </div>
+  </AuthFrame>;
 }
