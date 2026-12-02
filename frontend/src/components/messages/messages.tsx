@@ -198,14 +198,15 @@ export function Messages({ selectedId }: { selectedId?: string }) {
               <strong>{active.partner.display_name}</strong>
               <span className={`chat-live chat-live-${realtimeConfigured ? realtimeStatus : "offline"}`} role="status" aria-live="polite">{!realtimeConfigured ? "Refresh for new messages" : realtimeStatus === "connected" ? "Live" : realtimeStatus === "connecting" ? "Connecting…" : realtimeStatus === "reconnecting" ? "Reconnecting…" : "Refresh for new messages"}</span>
             </div>
-            {confirmedSession
-              ? <Link className="ss-btn chat-video-action" href={`/sessions/${confirmedSession.id}/call`}><Video size={16} aria-hidden="true" /> Start video call</Link>
-              : <Link className="ss-btn-ghost chat-video-action" href={`/sessions?match=${active.id}`}><CalendarDays size={16} aria-hidden="true" /> Plan a session</Link>}
             <button className="ss-icon-btn" type="button" onClick={() => void refresh()} aria-label="Refresh conversation" title="Refresh"><RefreshCw size={17} aria-hidden="true" /></button>
             <MoreMenu label={`More options for ${active.partner.display_name}`}>
               <SafetyActions targetId={active.partner.id} matchId={active.id} onBlocked={() => router.push("/matches")} />
             </MoreMenu>
           </header>
+          <div className="chat-session-actions">
+            <Link className="ss-btn-ghost chat-video-action" href={`/sessions?match=${active.id}`}><CalendarDays size={16} aria-hidden="true" /> Plan a swap or lesson</Link>
+            {confirmedSession && <Link className="ss-btn chat-video-action" href={`/sessions/${confirmedSession.id}/call`}><Video size={16} aria-hidden="true" /> Start video call</Link>}
+          </div>
           <div className="chat-history">
             {loadedFor === active.id && cursor && <button className="ss-btn-quiet chat-older" type="button" onClick={() => void loadOlder()}>Load earlier messages</button>}
             {(loading || loadingConversation) && <p className="ss-loading" role="status">Loading conversation…</p>}

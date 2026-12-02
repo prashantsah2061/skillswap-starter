@@ -154,7 +154,7 @@ export function Discovery({ initialSearch = "" }: { initialSearch?: string }) {
         {includeSkipped && <button className="ss-btn-ghost" onClick={() => revisitSkipped(false)}>Back to new people</button>}
       </Empty>}
       {!!reciprocal.length && <section aria-labelledby="reciprocal-heading"><h2 id="reciprocal-heading" className="ss-section-title">You can swap</h2><div className="ss-grid">{reciprocal.map(renderProfile)}</div></section>}
-      {!!oneWay.length && <section aria-labelledby="one-way-heading"><h2 id="one-way-heading" className="ss-section-title">Can teach you</h2><div className="ss-grid">{oneWay.map(renderProfile)}</div></section>}
+      {!!oneWay.length && <section aria-labelledby="one-way-heading"><h2 id="one-way-heading" className="ss-section-title">Can teach you</h2><p className="ss-muted">These members offer a skill you want to learn. If you both choose to connect, you can request a lesson with time credits. Need credits first? Teach a skill you offer in a credit-earning swap.</p><div className="ss-grid">{oneWay.map(renderProfile)}</div></section>}
       {!!otherMembers.length && <section aria-labelledby="members-heading"><h2 id="members-heading" className="ss-section-title">More people</h2><div className="ss-grid">{otherMembers.map(renderProfile)}</div></section>}
       {loading && <p className="ss-loading" role="status">{result ? "Loading more…" : "Finding people…"}</p>}
       {!loading && !error && !!result?.meta.next_cursor && <div className="people-more"><button className="ss-btn-ghost" onClick={() => reload(result.meta.next_cursor)}>Show more people</button></div>}

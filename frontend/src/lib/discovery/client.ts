@@ -30,6 +30,13 @@ const session = z.object({
   scheduled_at: z.string(), proposed_at: z.string().nullable(), duration_minutes: z.number().int(), notes: z.string(),
   created_at: z.string(), updated_at: z.string(), partner: publicProfile, mine: z.boolean(), can_accept: z.boolean(),
   can_complete: z.boolean(),
+  exchange_type: z.enum(["swap", "lesson", "earning_swap"]).default("swap"),
+  learner_available_minutes: z.number().int().nonnegative().nullable().optional(),
+  learner_is_you: z.boolean().optional(),
+  teaching_skill: z.string().nullable().optional(),
+  return_skill: z.string().nullable().optional(),
+  your_completion: z.boolean().nullable().optional(),
+  partner_completion: z.boolean().nullable().optional(),
 });
 export type MatchSummary = z.infer<typeof matchSummary>;
 export type PersistedMessage = z.infer<typeof message>;
@@ -149,6 +156,18 @@ export function sendMessage(matchId: string, body: string) {
 
 export function loadRealtimeToken(signal?: AbortSignal) {
   return api("/api/realtime-token", z.object({ data: z.object({ user_id: uuid, access_token: z.string().min(1), expires_at: z.number().nullable() }) }), { signal });
+}
+
+const creditSummary = z.object({
+  available: z.number().int().nonnegative(),
+  reserved: z.number().int().nonnegative(),
+  awaiting: z.number().int().nonnegative(),
+  activity: z.array(z.object({ session_id: uuid, minutes: z.number().int(), skill: z.string(), created_at: z.string() })),
+});
+export type CreditSummary = z.infer<typeof creditSummary>;
+
+export function loadCredits(signal?: AbortSignal) {
+  return api("/api/credits", z.object({ data: creditSummary }), { signal });
 }
 
 export function loadSessions(signal?: AbortSignal) {

@@ -56,7 +56,7 @@ function upstreamFailure(path: string, stage: string, details: Record<string, st
 }
 
 // Called only with a fixed path from a Route Handler, never a user-selected URL.
-export async function backendProxy(request: Request, path: "/api/discover" | "/api/profiles/me" | "/api/skills" | "/api/user-skills" | "/api/swipes" | "/api/matches" | "/api/sessions" | "/api/blocks" | "/api/reports" | `/api/matches/${string}/messages` | `/api/sessions/${string}/call-token`) {
+export async function backendProxy(request: Request, path: "/api/discover" | "/api/profiles/me" | "/api/skills" | "/api/user-skills" | "/api/swipes" | "/api/matches" | "/api/sessions" | "/api/credits" | "/api/blocks" | "/api/reports" | `/api/matches/${string}/messages` | `/api/sessions/${string}/call-token`) {
   try {
     const configured = process.env.SKILLSWAP_BACKEND_URL;
     if (!configured) return upstreamFailure(path, "missing_backend_url");

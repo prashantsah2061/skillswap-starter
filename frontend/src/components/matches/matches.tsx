@@ -55,7 +55,7 @@ export function Matches() {
       {match.partner.learns.length > 0 && <div className="match-skills"><span className="ss-label">Wants to learn</span><Chips items={match.partner.learns} tone="learn" /></div>}
       <div className="person-actions">
         <Link className="ss-btn" href={`/messages/${match.id}`}><MessageCircle size={16} aria-hidden="true" /> Message</Link>
-        <Link className="ss-icon-btn" href="/sessions" aria-label={`Schedule a session with ${match.partner.display_name}`} title="Schedule a session"><CalendarDays size={18} aria-hidden="true" /></Link>
+        <Link className="ss-btn-ghost" href={`/sessions?match=${match.id}`}><CalendarDays size={16} aria-hidden="true" /> Plan session</Link>
       </div>
     </article>)}</div>}
   </div>;

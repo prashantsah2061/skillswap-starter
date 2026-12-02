@@ -4,6 +4,7 @@ import { useAccount } from "@/components/auth/account-provider";
 import { loadProfileAction, saveProfileAction, uploadProfileAvatarAction } from "@/lib/profile/actions";
 import { Camera } from "lucide-react";
 import { PageHeader, Avatar } from "@/components/ui/simple";
+import { CreditsCard } from "@/components/credits/credits";
 import { ProfileTabs } from "@/components/ui/profile-tabs";
 
 const maxAvatarBytes = 900 * 1024;
@@ -144,6 +145,7 @@ export function Profile() {
           {notice && <p className="ss-note" role="status">{notice}</p>}
         </div>
       </form>
+      <CreditsCard />
     </div>
   );
 }
