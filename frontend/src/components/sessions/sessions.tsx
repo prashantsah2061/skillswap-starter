@@ -211,7 +211,7 @@ export function Sessions({ selectedId, initialMatchId = "" }: { selectedId?: str
         {credits && <p>Available: {creditAmount(credits.available)}.</p>}
         {!credits && !creditError && <p role="status">Checking your balance…</p>}
         {creditError && <p role="alert">{creditError} <button type="button" className="ss-btn-quiet" onClick={reloadCredits}>Retry</button></p>}
-        {credits && credits.available < duration && <p>You need more credits for this lesson. Choose a credit-earning swap and teach a skill you offer to earn credits.</p>}
+        {credits && credits.available < duration && <p>You need more available credits for this lesson. Earn more by teaching a lesson or taking part in a credit-earning swap.</p>}
         <p>Your teacher can see your available balance while this proposal is open. Acceptance reserves the cost. Cancel before the start to release it. Both participants confirm after the lesson before credits transfer.</p>
       </div>}
       {exchangeType === "earning_swap" && <p className="session-credit-terms">Each person teaches for {duration / 2} minutes and earns {creditAmount(duration / 2)} once both confirm. There is no booking charge.</p>}

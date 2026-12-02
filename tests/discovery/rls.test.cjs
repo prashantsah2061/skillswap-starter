@@ -30,6 +30,7 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
       '20261106205430_matching_messaging.sql', '20261106210208_session_scheduling.sql',
       '20261106211146_user_safety_controls.sql', '20261106211800_public_onboarding_visibility.sql',
       '20261106214000_profile_update_grants.sql', '20261107000100_discovery_ranking_and_visibility.sql',
+      '20261202155334_time_credits.sql', '20261202183448_starter_credits_and_learner_only.sql',
     ]) await db.exec(fs.readFileSync('backend/supabase/migrations/' + migration, 'utf8'));
     await db.exec('alter table public.account_profiles add column avatar_path text');
     await db.exec(fs.readFileSync('backend/supabase/migrations/20261128062307_match_avatar_paths.sql', 'utf8'));
@@ -76,7 +77,11 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
     assert.equal((await db.query(`delete from public.user_skills where user_id=$1 returning *`, [a])).rows.length, 0);
     assert.equal((await db.query(`delete from public.user_skills where user_id=$1 and skill_id=$2 and direction='learn' returning *`, [c, guitar])).rows.length, 1);
     await db.query(`insert into public.user_skills(user_id,skill_id,direction) values ($1,$2,'teach'),($1,$3,'learn')`, [c, guitar, python]);
+    // Publication needs a learning goal only; teaching remains optional.
+    await db.query(`delete from public.user_skills where user_id=$1 and direction='teach'`, [c]);
     await db.query('select public.publish_my_public_profile()');
+    assert.deepEqual((await db.query(`select direction from public.user_skills where user_id=$1`, [c])).rows, [{ direction: 'learn' }]);
+    assert.equal((await db.query(`select visible and onboarded as published from public.profiles where id=$1`, [c])).rows[0].published, true);
 
     // The RPC upgrades an intentional pass-to-like revisit, creates no match
     // for one-sided interest, and remains idempotent after reciprocal interest.

@@ -162,7 +162,8 @@ const creditSummary = z.object({
   available: z.number().int().nonnegative(),
   reserved: z.number().int().nonnegative(),
   awaiting: z.number().int().nonnegative(),
-  activity: z.array(z.object({ session_id: uuid, minutes: z.number().int(), skill: z.string(), created_at: z.string() })),
+  activity: z.array(z.object({ session_id: uuid, minutes: z.number().int(), skill: z.string(), created_at: z.string(),
+    entry_type: z.enum(["session", "starter"]).default("session") })),
 });
 export type CreditSummary = z.infer<typeof creditSummary>;
 

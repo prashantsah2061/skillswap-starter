@@ -29,7 +29,7 @@ export function Matches() {
     <PageHeader title="Matches" pose={matches.length ? "cheer" : "think"}>
       <Link className="ss-btn-ghost" href="/sessions"><CalendarDays size={16} aria-hidden="true" /> Sessions</Link>
     </PageHeader>
-    <p className="ss-muted matches-intro">People you’ve both chosen to connect with. Open a conversation to say hello, then plan a skill exchange together.</p>
+    <p className="ss-muted matches-intro">Open a conversation to plan a skill swap or credit lesson.</p>
     {loading && <p className="ss-loading" role="status">Loading matches…</p>}
     {error && <div className="ss-error"><span role="alert">{error}</span><button className="ss-btn-ghost" onClick={() => { setLoading(true); setError(""); setRetry(value => value + 1); }}>Try again</button></div>}
     {!loading && !error && !matches.length && <Empty title="No matches yet"><Link className="ss-btn" href="/dashboard">Find someone to swap with</Link></Empty>}

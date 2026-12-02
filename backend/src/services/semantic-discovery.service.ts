@@ -72,7 +72,7 @@ export async function discoverWithSemantics(source: DiscoverySource, actor: stri
     const own = skillsByDirection(actorListings);
     if (!profile || !own.teaches.length || !own.learns.length) return baseline(source, actor, query);
     const candidates: Array<{ profile: typeof profile; listings: SkillListing[] }> = [];
-    let after: string | null = null, scanned = 0;
+    let after: string | null = null, scanned = 0, hasOneWayProfiles = false;
     for (;;) {
       const profiles = await source.profilesAfter(after);
       if (!profiles.length) break;
@@ -89,10 +89,19 @@ export async function discoverWithSemantics(source: DiscoverySource, actor: stri
       const listings = await source.skillsFor(allowed.map(row => row.id));
       for (const candidate of allowed) {
         const rows = listings.filter(row => row.user_id === candidate.id);
-        if (rows.some(row => row.direction === "teach") && rows.some(row => row.direction === "learn")) candidates.push({ profile: candidate, listings: rows });
+        if (!rows.length) continue;
+        if (!rows.some(row => row.direction === "teach") || !rows.some(row => row.direction === "learn")) {
+          hasOneWayProfiles = true;
+          continue;
+        }
+        candidates.push({ profile: candidate, listings: rows });
       }
       after = profiles[profiles.length - 1].id;
     }
+    // The semantic ranker currently requires evidence in both directions.
+    // Keep learner-only and teacher-only members visible through the exact
+    // one-way baseline instead of silently dropping them from this feed.
+    if (hasOneWayProfiles) return baseline(source, actor, query, "ONE_WAY_PROFILES");
     // Exact overlap is intentionally NOT an eligibility prefilter here.
     const vectors = candidates.length ? await embedSkills([...actorListings, ...candidates.flatMap(row => row.listings)].map(row => row.skill), settings) : new Map<string, number[]>();
     const ranked = candidates.flatMap(row => {

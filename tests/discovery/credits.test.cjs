@@ -6,7 +6,7 @@ const { PGlite } = require("@electric-sql/pglite");
 test("time credits reserve once, require agreement, and settle atomically with participant-only access", async () => {
   const db = new PGlite();
   const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  const [a, b, outsider, match, cooking, guitar] = [1, 2, 3, 4, 5, 6].map(id);
+  const [a, b, outsider, match, cooking, guitar, learner, unverified] = [1, 2, 3, 4, 5, 6, 7, 8].map(id);
   const role = async user => {
     await db.exec("reset role");
     await db.query("select set_config('request.jwt.claims', $1, false)",
@@ -16,9 +16,9 @@ test("time credits reserve once, require agreement, and settle atomically with p
   const summary = async () => (await db.query("select public.my_time_credits() as value")).rows[0].value;
   const action = async (name, session) =>
     (await db.query("select * from public.act_on_skill_session(p_action => $1, p_session_id => $2)", [name, session])).rows[0];
-  const propose = async (type, duration, skill = null, returnSkill = null) => (await db.query(
+  const propose = async (type, duration, skill = null, returnSkill = null, matchId = match) => (await db.query(
     "select * from public.act_on_skill_session('propose', $1, null, now() + interval '1 day', $2, '', $3, $4, $5)",
-    [match, duration, type, skill, returnSkill])).rows[0].id;
+    [matchId, duration, type, skill, returnSkill])).rows[0].id;
   const end = async (user, session) => {
     await db.exec("reset role");
     await db.query("update public.skill_sessions set scheduled_at = now() - interval '4 hours' where id = $1", [session]);
@@ -39,7 +39,8 @@ test("time credits reserve once, require agreement, and settle atomically with p
     for (const migration of [
       "202609210001_initial_schema.sql", "202610280001_private_account_profiles.sql",
       "20261106205430_matching_messaging.sql", "20261106210208_session_scheduling.sql",
-      "20261106211146_user_safety_controls.sql", "20261202155334_time_credits.sql",
+      "20261106211146_user_safety_controls.sql", "20261106211800_public_onboarding_visibility.sql",
+      "20261202155334_time_credits.sql",
     ]) await db.exec(fs.readFileSync("backend/supabase/migrations/" + migration, "utf8"));
     for (const user of [a, b, outsider]) {
       await db.query("insert into auth.users(id,email_confirmed_at) values ($1,now())", [user]);
@@ -111,11 +112,107 @@ test("time credits reserve once, require agreement, and settle atomically with p
     assert.equal((await action("did_not_happen", noShow)).status, "confirmed");
     await role(b);
     assert.equal((await action("did_not_happen", noShow)).status, "cancelled");
-    assert.equal((await summary()).reserved, 30);
-    assert.equal((await summary()).awaiting, 0);
+    const beforeBackfill = await summary();
+    assert.equal(beforeBackfill.reserved, 30);
+    assert.equal(beforeBackfill.awaiting, 0);
+
+    await db.exec("reset role");
+    await db.query("insert into auth.users(id) values ($1)", [unverified]);
+    await db.exec(fs.readFileSync("backend/supabase/migrations/20261202183448_starter_credits_and_learner_only.sql", "utf8"));
+    const starters = async () => { await db.exec("reset role"); return (await db.query(`select user_id, minutes from skill_credit_private.activity
+      where entry_type = 'starter' order by user_id`)).rows;
+    };
+    assert.deepEqual(await starters(), [a, b, outsider, unverified].map(user_id => ({ user_id, minutes: 60 })));
+    await role(b);
+    const afterBackfill = await summary();
+    assert.equal(afterBackfill.available, beforeBackfill.available + 60);
+    assert.equal(afterBackfill.reserved, beforeBackfill.reserved);
+    assert.equal(afterBackfill.awaiting, beforeBackfill.awaiting);
+    assert.deepEqual(afterBackfill.activity.filter(entry => entry.entry_type === "session")
+      .map(({ entry_type, ...entry }) => entry), beforeBackfill.activity);
+    // The grant is already recorded while account access still requires verification.
+    await role(unverified);
+    await assert.rejects(() => summary(), { code: "42501" });
+    await db.exec("reset role");
+    await db.query("update auth.users set email_confirmed_at = now() where id = $1", [unverified]);
+    await db.query("insert into auth.sessions values ($1,$1)", [unverified]);
+    await role(unverified);
+    assert.equal((await summary()).available, 60);
+    assert.equal((await summary()).available, 60);
+    await role(a);
+    const afterSpending = await summary();
+    assert.equal(afterSpending.available, 60);
+    assert.deepEqual(afterSpending.activity.filter(entry => entry.entry_type === "session")
+      .map(({ entry_type, ...entry }) => entry), settled.activity);
+    await role(b);
     await db.query("insert into public.user_blocks(blocker_id, blocked_id) values ($1,$2)", [b,a]);
-    assert.equal((await summary()).available, 120);
+    assert.equal((await summary()).available, 180);
     await assert.rejects(() => action("complete", upcoming), { code: "P0002" });
+
+    await db.exec(`reset role;
+      create role supabase_auth_admin;
+      grant usage on schema auth to supabase_auth_admin;
+      grant insert on auth.users to supabase_auth_admin;
+      set role supabase_auth_admin`);
+    await db.query("insert into auth.users(id) values ($1) on conflict do nothing", [learner]);
+    await db.query("insert into auth.users(id) values ($1) on conflict do nothing", [learner]);
+    await db.exec("reset role");
+    assert.deepEqual(await starters(), [a, b, outsider, learner, unverified].map(user_id => ({ user_id, minutes: 60 })));
+    await db.query("update auth.users set email_confirmed_at = now() where id = $1", [learner]);
+    await db.query("insert into auth.sessions values ($1,$1)", [learner]);
+    await db.query("insert into public.profiles(id, display_name) values ($1,'Learner')", [learner]);
+    const teacher = outsider;
+    await db.query("insert into public.user_skills(user_id,skill_id,direction) values ($1,$3,'learn'),($2,$4,'learn'),($2,$3,'teach')",
+      [learner,teacher,guitar,cooking]);
+
+    await role(learner);
+    const signupBalance = await summary();
+    assert.equal(signupBalance.available, 60);
+    assert.deepEqual(signupBalance.activity.map(({ entry_type, skill, minutes }) => ({ entry_type, skill, minutes })),
+      [{ entry_type: "starter", skill: "Starter credit", minutes: 60 }]);
+    await Promise.all([summary(), summary(), summary()]);
+    assert.equal((await starters()).filter(row => row.user_id === learner).length, 1);
+    await role(learner);
+    await assert.rejects(() => db.query(`insert into skill_credit_private.activity
+      (session_id,user_id,minutes,skill,entry_type) values ($1,$2,60,'Starter credit','starter')`, [id(999), learner]), { code: "42501" });
+    // Even an administrative retry is idempotent; malformed starter amounts
+    // are rejected by the database check constraint.
+    await db.exec("reset role");
+    await assert.rejects(() => db.query(`insert into skill_credit_private.activity
+      (session_id,user_id,minutes,skill,entry_type) values ('00000000-0000-4000-8000-000000000000',$1,60,'Starter credit','starter')`, [learner]), { code: "23505" });
+    await assert.rejects(() => db.query(`insert into skill_credit_private.activity
+      (session_id,user_id,minutes,skill,entry_type) values ('00000000-0000-4000-8000-000000000000',$1,61,'Starter credit','starter')`, [id(900)]), { code: "23514" });
+    await role(learner);
+    await db.query("update public.profiles set display_name = 'New name' where id = $1", [learner]);
+    assert.equal((await db.query("select public.publish_my_public_profile() as published")).rows[0].published, true);
+    await role(teacher);
+    await db.query("select public.publish_my_public_profile()");
+    const teacherBalance = (await summary()).available;
+    assert.equal((await db.query("select * from public.record_swipe($1, 'like')", [learner])).rows[0].matched, false);
+    await role(learner);
+    assert.deepEqual(await summary(), signupBalance);
+    const connection = (await db.query("select * from public.record_swipe($1, 'like')", [teacher])).rows[0];
+    assert.equal(connection.matched, true);
+    const starterLesson = await propose("lesson", 60, guitar, null, connection.match_id);
+    assert.equal((await summary()).available, 60);
+    await role(teacher);
+    assert.equal((await action("accept", starterLesson)).status, "confirmed");
+    await role(learner);
+    assert.equal((await summary()).reserved, 60);
+    assert.equal((await summary()).available, 0);
+    await end(learner, starterLesson);
+    assert.equal((await action("complete", starterLesson)).status, "confirmed");
+    assert.equal((await summary()).awaiting, 60);
+    await role(teacher);
+    assert.equal((await summary()).available, teacherBalance);
+    assert.equal((await action("complete", starterLesson)).status, "completed");
+    await action("complete", starterLesson);
+    assert.equal((await summary()).available, teacherBalance + 60);
+    await role(learner);
+    const spent = await summary();
+    assert.deepEqual([spent.available, spent.reserved, spent.awaiting], [0, 0, 0]);
+    assert.equal(spent.activity.find(entry => entry.session_id === starterLesson).minutes, -60);
+    assert.equal(spent.activity.filter(entry => entry.entry_type === "starter").length, 1);
   } finally {
     await db.close();
   }

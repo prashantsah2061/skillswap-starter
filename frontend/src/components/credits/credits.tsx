@@ -43,11 +43,12 @@ export function CreditsCard() {
         <div><dt>Reserved for upcoming lessons</dt><dd>{creditAmount(credits.reserved)}</dd></div>
         <div><dt>Held awaiting completion or review</dt><dd>{creditAmount(credits.awaiting)}</dd></div>
       </dl>
-      {credits.available === 0 && <p>Start with a credit-earning swap. You and your partner each teach for half the session and earn credits when both confirm it happened.</p>}
+      {credits.available === 0 && <p>Earn more credits by teaching a lesson or taking part in a credit-earning swap.</p>}
       <h3>Recent activity</h3>
-      {credits.activity.length === 0 ? <p className="ss-muted">No earned or spent credits yet.</p> : <ul>
+      {credits.activity.length === 0 ? <p className="ss-muted">No credit activity yet.</p> : <ul>
         {credits.activity.map(entry => <li key={entry.session_id}>
-          {entry.minutes > 0 ? "Earned" : "Spent"} {creditAmount(entry.minutes)} {entry.minutes > 0 ? "teaching" : "learning"} {entry.skill}.
+          {entry.entry_type === "starter" ? `Starter credit · ${creditAmount(entry.minutes)} added.`
+            : `${entry.minutes > 0 ? "Earned" : "Spent"} ${creditAmount(entry.minutes)} ${entry.minutes > 0 ? "teaching" : "learning"} ${entry.skill}.`}
           {" "}<time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleDateString()}</time>
         </li>)}
       </ul>}

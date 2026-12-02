@@ -65,6 +65,7 @@ export function SignupScreen() {
       <h1>{status === "success" ? "You’re in" : "Check your email"}</h1>
       <p>{status === "success" ? "Taking you to SkillSwap…" : "Open the link we sent to finish setting up your account."}</p>
     </div> : <form onSubmit={submit} noValidate aria-busy={disabled}>
+      <p className="login-notice">Verify your email to receive one 60-minute Starter credit.</p>
       <label className="sr-only" htmlFor="signup-name">Your name</label>
       <input className="login-input" id="signup-name" name="name" autoComplete="name" placeholder="Name" required maxLength={80} disabled={disabled} />
       <label className="sr-only" htmlFor="signup-email">Email</label>

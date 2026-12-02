@@ -71,6 +71,8 @@ export function Discovery({ initialSearch = "" }: { initialSearch?: string }) {
   const reason = result?.meta.reason;
   const reciprocal = result?.data.filter(row => row.recommendation_type === "reciprocal") ?? [];
   const oneWay = result?.data.filter(row => row.recommendation_type === "one_way") ?? [];
+  const oneWayCanLearn = oneWay.filter(row => row.compatibility.you_can_learn.length > 0);
+  const oneWayCanTeach = oneWay.filter(row => row.compatibility.you_can_teach.length > 0);
   const otherMembers = result?.data.filter(row => !row.recommendation_type) ?? [];
   const hasFilters = Boolean(search || skillId || mode);
 
@@ -147,14 +149,15 @@ export function Discovery({ initialSearch = "" }: { initialSearch?: string }) {
         {pending.map(item => <span key={item.partner.id} className="people-waiting-person" title={`${item.partner.display_name} hasn’t replied yet`}><Avatar name={item.partner.display_name} size={26} />{item.partner.display_name}</span>)}
       </div>}
       {error && <div className="ss-error"><span role="alert">{error}</span>{authPath ? <Link className="ss-btn" href={authPath}>{authPath === "/mfa" ? "Verify sign-in" : "Sign in again"}</Link> : <button className="ss-btn-ghost" onClick={() => reload(result?.meta.next_cursor || null)}>Try again</button>}</div>}
-      {reason && <Empty pose="cheer" title={reason === "PROFILE_REQUIRED" ? "Tell people a bit about you first" : "Add what you teach and want to learn"}><Link className="ss-btn" href="/onboarding">Set up your profile</Link></Empty>}
+      {reason && <Empty pose="cheer" title={reason === "PROFILE_REQUIRED" ? "Tell people a bit about you first" : "Add a skill you want to learn"}><Link className="ss-btn" href="/onboarding">Set up your profile</Link></Empty>}
       {!loading && !error && result && (!reason || hasFilters) && !result.data.length && <Empty title={hasFilters ? "No one matches that yet" : includeSkipped ? "That’s everyone you skipped" : "No new people right now"}>
         {hasFilters && <button className="ss-btn-ghost" onClick={clearFilters}>Clear filters</button>}
         {!includeSkipped && !hasFilters && <button className="ss-btn-ghost" onClick={() => revisitSkipped(true)}>See people you skipped</button>}
         {includeSkipped && <button className="ss-btn-ghost" onClick={() => revisitSkipped(false)}>Back to new people</button>}
       </Empty>}
       {!!reciprocal.length && <section aria-labelledby="reciprocal-heading"><h2 id="reciprocal-heading" className="ss-section-title">You can swap</h2><div className="ss-grid">{reciprocal.map(renderProfile)}</div></section>}
-      {!!oneWay.length && <section aria-labelledby="one-way-heading"><h2 id="one-way-heading" className="ss-section-title">Can teach you</h2><p className="ss-muted">These members offer a skill you want to learn. If you both choose to connect, you can request a lesson with time credits. Need credits first? Teach a skill you offer in a credit-earning swap.</p><div className="ss-grid">{oneWay.map(renderProfile)}</div></section>}
+      {!!oneWayCanLearn.length && <section aria-labelledby="one-way-learn-heading"><h2 id="one-way-learn-heading" className="ss-section-title">Can teach you</h2><p className="ss-muted">This is a one-way learning fit, not a direct swap. Once you both connect, you can request a credit lesson. Verified accounts receive one 60-minute Starter credit.</p><div className="ss-grid">{oneWayCanLearn.map(renderProfile)}</div></section>}
+      {!!oneWayCanTeach.length && <section aria-labelledby="one-way-teach-heading"><h2 id="one-way-teach-heading" className="ss-section-title">Want to learn from you</h2><p className="ss-muted">This is a one-way learning fit, not a direct swap. A mutual connection is still required; you can offer a credit lesson.</p><div className="ss-grid">{oneWayCanTeach.map(renderProfile)}</div></section>}
       {!!otherMembers.length && <section aria-labelledby="members-heading"><h2 id="members-heading" className="ss-section-title">More people</h2><div className="ss-grid">{otherMembers.map(renderProfile)}</div></section>}
       {loading && <p className="ss-loading" role="status">{result ? "Loading more…" : "Finding people…"}</p>}
       {!loading && !error && !!result?.meta.next_cursor && <div className="people-more"><button className="ss-btn-ghost" onClick={() => reload(result.meta.next_cursor)}>Show more people</button></div>}

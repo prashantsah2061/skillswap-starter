@@ -87,11 +87,11 @@ test('browse includes members without skill overlap and search preserves exclusi
   const profiles = [profile(1), { ...profile(2), display_name: 'Amélie' }, profile(3), profile(4), profile(5), profile(6)];
   const fixture = source({ profiles, swiped: [id(5)], skills: [
     ...ownSkills, ...reciprocal(id(6)), ...[2, 3, 5].flatMap(n => teachCeramics(id(n))),
-    listing(id(4), id(9003), 'teach', 'Ceramics'),
+    listing(id(4), id(9004), 'learn', 'French'),
   ] });
   const query = params => validator.parseDiscoveryQuery('http://local/api/discover?' + params, actor);
   const all = await service.discover(fixture, actor, query('browse=true'));
-  assert.deepEqual(json(all.data.map(row => row.id)), [id(6), id(2), id(3)]);
+  assert.deepEqual(json(all.data.map(row => row.id)), [id(6), id(2), id(3), id(4)]);
   assert.equal(all.data[1].recommendation_type, undefined);
   assert.deepEqual(json((await service.discover(fixture, actor, query('q=AME%CC%81'))).data.map(row => row.id)), [id(2)]);
   const first = await service.discover(fixture, actor, query('q=CERAMICS&limit=1'));
@@ -101,7 +101,7 @@ test('browse includes members without skill overlap and search preserves exclusi
   assert.deepEqual(json([...first.data, ...second.data].map(row => row.id)), [id(2), id(3)]);
   assert.equal(second.meta.next_cursor, null);
   assert.throws(() => query('q=french&cursor=' + cursor), { status: 400 });
-  assert.throws(() => query('q=' + 'x'.repeat(101)), { status: 400 });
+  assert.throws(() => query('q=' + 'x'.repeat(501)), { status: 400 });
   assert.throws(() => query('browse=all'), { status: 400 });
 
   const beforeOnboarding = await service.discover(source({ profiles, own: null, skills: teachCeramics(id(2)) }), actor, query('browse=true'));
@@ -109,12 +109,11 @@ test('browse includes members without skill overlap and search preserves exclusi
   assert.deepEqual(json(beforeOnboarding.data.map(row => row.id)), [id(2)]);
 });
 
-test('missing profile and either missing skill direction have distinct onboarding reasons', async () => {
+test('missing profile and missing learning goal have distinct onboarding reasons', async () => {
   for (const [fixture, reason] of [
     [source({ own: null }), 'PROFILE_REQUIRED'],
     [source({ skills: [] }), 'SKILLS_REQUIRED'],
     [source({ skills: ownSkills.slice(0, 1) }), 'SKILLS_REQUIRED'],
-    [source({ skills: ownSkills.slice(1) }), 'SKILLS_REQUIRED'],
   ]) {
     const result = await service.discover(fixture, actor, { limit: 20, offset: 0, after: null, skillId: null, mode: null, includeSkipped: false });
     assert.deepEqual(json(result), { data: [], meta: { next_cursor: null, reason } });
@@ -123,6 +122,18 @@ test('missing profile and either missing skill direction have distinct onboardin
   const noMatches = await service.discover(source({ skills: ownSkills }), actor, { limit: 20, offset: 0, after: null, skillId: null, mode: null, includeSkipped: false });
   assert.equal(noMatches.meta.reason, null);
   assert.equal(noMatches.data.length, 0);
+});
+
+test('members can find each other for a credit lesson when only one offers a teaching skill', async () => {
+  const query = { limit: 20, offset: 0, after: null, skillId: null, mode: null, includeSkipped: false };
+  const learner = await service.discover(source({ skills: [ownSkills[1], ...reciprocal(id(2))] }), actor, query);
+  assert.equal(learner.meta.reason, null);
+  assert.equal(learner.data[0].recommendation_type, 'one_way');
+  assert.deepEqual(json(learner.data[0].compatibility), { you_can_learn: [{ id: guitar, name: 'Guitar' }], you_can_teach: [] });
+
+  const teacher = await service.discover(source({ skills: [...ownSkills, listing(id(2), python, 'learn')] }), actor, query);
+  assert.equal(teacher.data[0].recommendation_type, 'one_way');
+  assert.deepEqual(json(teacher.data[0].compatibility), { you_can_learn: [], you_can_teach: [{ id: python, name: 'Python' }] });
 });
 
 test('sparse pagination scans beyond ineligible batches and preserves lookahead without skips', async () => {

@@ -21,7 +21,7 @@ function loadTs(entry, mocks = {}, globals = {}) {
     cache.set(file, module);
     function requireModule(name) {
       if (Object.hasOwn(mocks, name)) return mocks[name];
-      if (name === 'server-only') return {};
+      if (name === 'server-only' || name.endsWith('.css')) return {};
       if (name.startsWith('@/')) return load(path.join(root, workspace, 'src', name.slice(2)));
       if (name.startsWith('@shared/')) return load(path.join(root, 'shared/types', name.slice(8)));
       if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name));
@@ -29,7 +29,8 @@ function loadTs(entry, mocks = {}, globals = {}) {
     }
     vm.runInNewContext(source, {
       module, exports: module.exports, require: requireModule,
-      URL, Headers, Request, Response, TextEncoder, TextDecoder, AbortSignal, AbortController, process, ...globals,
+      URL, Headers, Request, Response, TextEncoder, TextDecoder, AbortSignal, AbortController,
+      setTimeout, clearTimeout, setImmediate, process, ...globals,
     }, { filename: file });
     return module.exports;
   }

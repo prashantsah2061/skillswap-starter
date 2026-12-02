@@ -56,8 +56,9 @@ The scaffold deliberately provides no global server client: each request gets it
 9. Connect the form; only show a success message after the database confirms saving.
 10. Load the skills catalog and let the user choose teach/learn entries.
 11. Implement the user-skills operations with ownership checks and UUID validation.
-12. For onboarding completion, query real data to ensure at least one teach and one
-    learn entry exist. Keep completion derived rather than trusting a client boolean.
+12. For onboarding completion, query real data to ensure at least one learn entry
+    exists. Teaching entries are optional. Keep completion derived rather than
+    trusting a client boolean.
 13. Test the profile persists across a refresh and another user cannot change it.
 
 Generate Supabase Database types after applying migrations, replacing the placeholder

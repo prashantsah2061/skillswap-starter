@@ -27,9 +27,10 @@ Public-profile PATCH accepts only `display_name`, `bio`, and nullable
 and must have 2–80 Unicode characters; bio is trimmed and at most 500. The server
 inserts a missing own profile or updates only granted public columns, never its
 immutable ID. No city, private account data, avatar, or Auth metadata is copied.
-The onboarding flow publishes the profile only after at least one teach skill and
-one learn skill have been saved. Publication is enforced by the authenticated
-`publish_my_public_profile` database function.
+The onboarding flow publishes the profile after at least one learn skill has
+been saved. Teaching skills are optional; adding them can create a direct swap.
+Publication is enforced by the authenticated `publish_my_public_profile`
+database function.
 
 User-skills POST accepts canonical `skill_id`, `direction`, current `level`, and
 nullable `goal_level`; DELETE accepts the skill and direction. Level values are
@@ -75,19 +76,22 @@ type DiscoverResponse = {
 ```
 
 Reciprocal recommendations require both intersections: caller learns ∩ candidate
-teaches, and caller teaches ∩ candidate learns. If there are too few, one-way
-recommendations use only the exact supported intersection and are labeled
-separately. Skill identity comes from stable catalog UUIDs; labels are never
-case-normalized to guess equivalence. Filtered candidates must match the chosen
-skill and meeting mode; `either` matches either mode, while missing mode remains
-unknown and is excluded by an explicit mode filter.
+teaches, and caller teaches ∩ candidate learns. Teaching is not required to
+discover teachers: a learning-only profile can connect through mutual interest
+and then request a credit lesson. One-way recommendations use only the exact
+supported intersection and are labeled “Can teach you” or “Want to learn from
+you”; they are not shown as direct swaps. Skill identity comes from stable
+catalog UUIDs; labels are never case-normalized to guess equivalence. Filtered
+candidates must match the chosen skill and meeting mode; `either` matches either
+mode, while missing mode remains unknown and is excluded by an explicit mode
+filter.
 
 Exclude self, blocked users in either direction, hidden/unpublished/incomplete or
 suspended profiles, prior interests, and confirmed matches. Passes leave the
 normal queue and may be revisited using the explicit revisit action. A revisited
 pass can be upgraded to a like; repeat likes are idempotent. Pending interests are
-shown separately until mutual interest creates a match. Missing public profile or
-either skill direction returns 200 with the relevant onboarding reason.
+shown separately until mutual interest creates a match. Missing public profile
+or a learning goal returns 200 with the relevant onboarding reason.
 
 Errors use `{ "error": { "code": "...", "message": "..." } }`:
 

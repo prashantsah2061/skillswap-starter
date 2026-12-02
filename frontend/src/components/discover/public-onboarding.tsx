@@ -39,8 +39,8 @@ export function PublicOnboarding() {
     event.preventDefault();
     if (saving || !ready) return;
     setSaved(false); setError("");
-    if (!["teach", "learn"].every(direction => selections.some(row => row.direction === direction))) {
-      setError("Choose at least one skill to teach and one to learn."); return;
+    if (!selections.some(row => row.direction === "learn")) {
+      setError("Choose at least one skill you want to learn. Teaching skills are optional."); return;
     }
     setSaving(true);
     try { await savePublicOnboarding({ display_name: name.trim(), bio: bio.trim(), meeting_preference: preference || null }, selections); setSaved(true); }
@@ -55,7 +55,6 @@ export function PublicOnboarding() {
   const chipsFor = (direction: "teach" | "learn") => selections.filter(row => row.direction === direction).map(row => ({ id: row.skill_id, name: skillName(row.skill_id) }));
   const missingForMatching = [
     !bio.trim() && "Add a short bio so people know what you’re looking for.",
-    !selections.some(row => row.direction === "teach") && "Add at least one skill you can teach.",
     !selections.some(row => row.direction === "learn") && "Add at least one skill you want to learn.",
     !preference && "Choose how you prefer to meet (online, in person, or either).",
   ].filter(Boolean) as string[];
@@ -65,7 +64,7 @@ export function PublicOnboarding() {
     {loading ? <p className="ss-loading" role="status">Loading your profile…</p> : <form className="profile-grid" onSubmit={save}>
       <section className={`ss-card profile-readiness${missingForMatching.length ? " has-missing" : ""}`} aria-labelledby="readiness-title">
         <h2 id="readiness-title">Your public matching profile</h2>
-        <p>These details help people decide whether a skill exchange is a good fit.</p>
+        <p>Add at least one learning goal. Teaching skills are optional; they can help you find a direct swap.</p>
         {missingForMatching.length
           ? <ul>{missingForMatching.map(item => <li key={item}>{item}</li>)}</ul>
           : <p className="ss-note">Your key matching details are filled in.</p>}

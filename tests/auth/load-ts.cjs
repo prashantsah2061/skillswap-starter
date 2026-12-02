@@ -11,7 +11,7 @@ function loadTs(file, mocks = {}, globals = {}) {
   const module = { exports: {} };
   const customRequire = name => {
     if (Object.hasOwn(mocks, name)) return mocks[name];
-    if (name === 'server-only') return {};
+    if (name === 'server-only' || name.endsWith('.css')) return {};
     if (name.startsWith('.') || name.startsWith('@/')) {
       const target = name.startsWith('@/') ? path.join(root, 'frontend/src', name.slice(2)) : path.resolve(path.dirname(file), name);
       const resolved = fs.existsSync(target) ? target : fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';

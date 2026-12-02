@@ -7,7 +7,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 // Deterministic hook/effect fixture for exercising production screen callbacks.
 // This is mocked React interaction verification, not a browser or DOM test.
-function screen(file, name, client) {
+function screen(file, name, client, mocks = {}) {
   const slots = [], pending = [];
   let index = 0;
   const hooks = { ...React,
@@ -27,9 +27,17 @@ function screen(file, name, client) {
     react: hooks,
     'next/link': { default: ({ children, ...props }) => React.createElement('a', props, children) },
     'next/navigation': { useRouter: () => ({}) },
+    '@/components/ui/simple': {
+      PageHeader: ({ title, children }) => React.createElement('header', null, title, children),
+      Avatar: () => null,
+      Chips: ({ items }) => React.createElement('span', null, items.map(item => item.name).join(', ')),
+      MoreMenu: ({ children }) => React.createElement('div', null, children),
+      Empty: ({ title, children }) => React.createElement('section', null, title, children),
+    },
     '@/components/safety/safety-actions': { SafetyActions: () => null },
     '@/components/demo/ui': { Badge: ({ children }) => React.createElement('span', null, children) },
     '@/lib/discovery/client': client,
+    ...mocks,
   }, { Error })[name];
   let tree;
   const render = () => { index = 0; tree = component({}); return renderToStaticMarkup(tree); };
@@ -59,13 +67,32 @@ class PublicApiError extends Error {
 }
 const empty = reason => ({ data: [], meta: { next_cursor: null, reason } });
 
+test('signup advertises the free time credit and the account labels the grant', async () => {
+  const signup = screen('frontend/src/components/auth/signup-screen.tsx', 'SignupScreen', {}, {
+    './auth-frame': { AuthFrame: ({ children }) => React.createElement('main', null, children) },
+    '@/lib/auth/actions': {},
+  });
+  assert.match(signup.render(), /Verify your email to receive one 60-minute Starter credit\./);
+
+  const credits = screen('frontend/src/components/credits/credits.tsx', 'CreditsCard', {
+    loadCredits: async () => ({ data: { available: 60, reserved: 0, awaiting: 0, activity: [
+      { session_id: id(1), minutes: 60, skill: 'Starter credit', entry_type: 'starter', created_at: '2026-12-02T12:00:00Z' },
+    ] } }),
+  });
+  credits.render();
+  const html = await credits.settle();
+  assert.match(html, /<dt>Available<\/dt><dd>1 credit<\/dd>/);
+  assert.match(html, /Starter credit · 1 credit/);
+});
+
 for (const [component, folder, loadingText, emptyText] of [
-  ['Messages', 'messages', /Loading conversations/, /Your conversations will appear here/],
-  ['Matches', 'matches', /Loading your matches/, /No matches yet/],
+  ['Messages', 'messages', /Loading…/, /No conversations yet/],
+  ['Matches', 'matches', /Loading matches/, /No matches yet/],
 ]) {
   test(`${component} ignores a canceled request when the replacement is empty`, async () => {
     let requests = 0;
     const view = screen(`frontend/src/components/${folder}/${folder}.tsx`, component, {
+      loadSessions: async () => ({ data: [] }),
       loadMatches(signal) {
         if (++requests > 1) return Promise.resolve({ data: [] });
         return new Promise((resolve, reject) => {
@@ -83,19 +110,19 @@ for (const [component, folder, loadingText, emptyText] of [
 
 test('discovery screen renders loading, onboarding, true empty, provider errors and auth recovery without demo fallback', async () => {
   for (const [result, error, expected] of [
-    [empty('PROFILE_REQUIRED'), null, 'Introduce yourself to the community'],
-    [empty('SKILLS_REQUIRED'), null, 'Choose your skill exchange'],
-    [empty(null), null, 'No partners in this queue yet.'],
+    [empty('PROFILE_REQUIRED'), null, 'Tell people a bit about you first'],
+    [empty('SKILLS_REQUIRED'), null, 'Add a skill you want to learn'],
+    [empty(null), null, 'No new people right now'],
     [null, new PublicApiError(503, 'DISCOVERY_UNAVAILABLE', 'Service unavailable'), 'Service unavailable'],
     [null, new PublicApiError(401, 'UNAUTHORIZED', 'Sign in to continue.'), 'Sign in again'],
-    [null, new PublicApiError(403, 'MFA_REQUIRED', 'Complete verification.'), 'Verify your second factor'],
+    [null, new PublicApiError(403, 'MFA_REQUIRED', 'Complete verification.'), 'Verify sign-in'],
   ]) {
     const view = screen('frontend/src/components/discover/discovery.tsx', 'Discovery', { PublicApiError,
       loadDiscovery: async () => { if (error) throw error; return result; },
       loadPublicOnboarding: async () => ({ catalog: [], selections: [] }),
       loadPendingInterests: async () => ({ data: [] }),
     });
-    assert.match(view.render(), /Finding skill partners/);
+    assert.match(view.render(), /Finding people/);
     const html = await view.settle();
     assert.ok(html.includes(expected));
     assert.doesNotMatch(html, /Maya|fictional|predefined|Start a demo conversation/i);
@@ -120,12 +147,12 @@ test('discovery screen retries and appends real pages, preserving loaded results
   });
   view.render(); assert.match(await view.settle(), /Real member 2/);
   const button = label => view.find(node => node.type === 'button' && node.props.children === label);
-  button('Load more partners').props.onClick();
+  button('Show more people').props.onClick();
   let html = await view.settle();
   assert.match(html, /Temporary failure/); assert.match(html, /Real member 2/);
   fail = false; button('Try again').props.onClick();
   html = await view.settle();
-  assert.match(html, /Real member 2/); assert.match(html, /Real member 3/); assert.match(html, /reached the end/);
+  assert.match(html, /Real member 2/); assert.match(html, /Real member 3/); assert.doesNotMatch(html, /Show more people/);
   assert.deepEqual(cursors, [null, 'opaque-next', 'opaque-next']);
 });
 
@@ -147,7 +174,7 @@ test('Discover shows browse cards before onboarding and submits a new member sea
   });
   view.render();
   const initial = await view.settle();
-  assert.match(initial, /More members/);
+  assert.match(initial, /More people/);
   assert.match(initial, /Avery/);
   assert.match(initial, /Ceramics/);
   assert.doesNotMatch(initial, />Interested</);
@@ -155,38 +182,36 @@ test('Discover shows browse cards before onboarding and submits a new member sea
   view.render();
   view.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   assert.doesNotMatch(view.render(), /Avery/);
-  assert.match(await view.settle(), /No partners found with these filters/);
+  assert.match(await view.settle(), /No one matches that yet/);
   assert.deepEqual(requests, [
     { cursor: null, browse: true, search: '' },
     { cursor: null, browse: true, search: 'Guitar' },
   ]);
 });
 
-test('public onboarding starts blank, saves only explicit canonical selections and reports partial-save retry', async () => {
+test('public onboarding lets a learner publish without inventing a teaching skill and reports partial-save retry', async () => {
   const saved = [];
   let fail = true;
   const view = screen('frontend/src/components/discover/public-onboarding.tsx', 'PublicOnboarding', { PublicApiError,
     loadPublicOnboarding: async () => ({ profile: null, catalog: [{ id: id(101), name: 'Python' }, { id: id(102), name: 'Guitar' }], selections: [] }),
     savePublicOnboarding: async (profile, selections) => { saved.push({ profile, selections }); if (fail) throw new PublicApiError(503, 'DISCOVERY_UNAVAILABLE', 'Temporary failure'); },
   });
-  assert.match(view.render(), /Loading your saved public profile/);
-  assert.match(await view.settle(), /Nothing is copied or published automatically/);
+  assert.match(view.render(), /Loading your profile/);
+  assert.match(await view.settle(), /Add at least one learning goal/);
   const input = () => view.find(node => node.type === 'input');
   assert.equal(input().props.value, '');
   input().props.onChange({ target: { value: 'Explicit public name' } }); view.render();
   let form = view.find(node => node.type === 'form');
   await form.props.onSubmit({ preventDefault() {} });
-  assert.match(view.render(), /Choose at least one skill/); assert.equal(saved.length, 0);
-  for (const [direction, skill] of [['teach', id(101)], ['learn', id(102)]]) {
-    view.find(node => node.type === 'select' && node.props['aria-label'] === 'Add a skill to ' + direction).props.onChange({ target: { value: skill } });
-    view.render();
-  }
+  assert.match(view.render(), /Choose at least one skill you want to learn/); assert.equal(saved.length, 0);
+  view.find(node => node.type === 'select' && node.props['aria-label'] === 'Add a skill to learn').props.onChange({ target: { value: id(102) } });
+  view.render();
   await view.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   assert.match(view.render(), /Some changes may already be saved/);
   fail = false;
   await view.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
-  assert.match(view.render(), /Public profile and skills saved/);
+  assert.match(view.render(), /Saved\. .*Find people/);
   assert.deepEqual(JSON.parse(JSON.stringify(saved[1])), { profile: { display_name: 'Explicit public name', bio: '', meeting_preference: null }, selections: [
-    { skill_id: id(101), direction: 'teach', level: 'beginner', goal_level: null }, { skill_id: id(102), direction: 'learn', level: 'beginner', goal_level: null },
+    { skill_id: id(102), direction: 'learn', level: 'beginner', goal_level: null },
   ] });
 });
