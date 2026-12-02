@@ -131,6 +131,10 @@
 /* Matches */
 .match-tile { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
 .match-tile .person-actions { grid-template-columns: 1fr auto; }
+.matches-intro, .sessions-intro { max-width: 760px; margin: -8px 0 18px; line-height: 1.5; }
+.match-reason { display: grid; gap: 4px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #e3eee580; color: var(--text-primary); font-size: 13px; line-height: 1.45; }
+.match-reason p { margin: 0; }
+.match-skills { display: grid; gap: 5px; }
 .match-when { font-size: 12px; color: var(--text-subtle); }
 .match-new { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #e3eee5; color: #34503f; font-size: 11px; font-weight: 600; vertical-align: 2px; }
 
@@ -149,6 +153,7 @@
 .chat-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .chat-head-name { flex: 1; min-width: 0; display: grid; }
 .chat-head-name strong { font-size: 16px; }
+.chat-video-action { flex: 0 0 auto; height: 38px; padding: 0 11px; font-size: 13px; }
 .chat-live { font-size: 12px; color: var(--text-subtle); }
 .chat-live-connected { color: var(--primary); }
 .chat-back { display: none; }
@@ -176,6 +181,11 @@
 
 /* Profile */
 .profile-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.profile-readiness { grid-column: 1 / -1; padding: 16px 20px; }
+.profile-readiness h2 { margin: 0 0 5px; font-size: 17px; }
+.profile-readiness p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.profile-readiness ul { margin: 8px 0 0; padding-left: 20px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+.profile-readiness:not(.has-missing) { background: #e3eee580; }
 .profile-card { position: sticky; top: 84px; display: grid; justify-items: start; gap: 10px; padding: 20px; }
 .profile-card h2 { margin: 0; font-family: Inter, "Helvetica Neue", Arial, sans-serif; font-size: 20px; font-weight: 600; color: var(--text-primary); }
 .profile-card-skills { display: grid; gap: 6px; }

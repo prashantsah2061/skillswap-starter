@@ -36,7 +36,7 @@ export function parseDiscoveryQuery(url: string, actorId: string): DiscoveryQuer
   const browse = params.get("browse");
   if (browse !== null && browse !== "true") invalid();
   const term = params.get("q")?.trim();
-  if (term && term.length > 100) invalid();
+  if (term && term.length > 500) invalid();
   const search = term?.normalize("NFC").toLowerCase();
   const filters = {
     skillId, mode: modeRaw as DiscoveryModeFilter | null, includeSkipped: skippedRaw === "true",

@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loadMatches, loadMessages, loadRealtimeToken, sendMessage, type MatchSummary, type PersistedMessage } from "@/lib/discovery/client";
+import { loadMatches, loadMessages, loadRealtimeToken, loadSessions, sendMessage, type MatchSummary, type PersistedMessage, type SessionSummary } from "@/lib/discovery/client";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-import { ArrowLeft, CalendarDays, RefreshCw, SendHorizontal } from "lucide-react";
+import { ArrowLeft, CalendarDays, RefreshCw, SendHorizontal, Video } from "lucide-react";
 import { SafetyActions } from "@/components/safety/safety-actions";
 import { Avatar, Empty, MoreMenu } from "@/components/ui/simple";
 
@@ -20,6 +20,7 @@ function mergeMessages(...groups: PersistedMessage[][]) {
 export function Messages({ selectedId }: { selectedId?: string }) {
   const router = useRouter();
   const [matches, setMatches] = useState<MatchSummary[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [messages, setMessages] = useState<PersistedMessage[]>([]);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -32,6 +33,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
   const [retry, setRetry] = useState(0);
   const [realtimeConfigured] = useState(() => { try { getSupabaseConfig(); return true; } catch { return false; } });
   const active = useMemo(() => selectedId ? matches.find(match => match.id === selectedId) : matches[0], [matches, selectedId]);
+  const confirmedSession = active ? sessions.find(session => session.match_id === active.id && session.status === "confirmed") : undefined;
   const loadingConversation = Boolean(active && loadedFor !== active.id && !error);
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export function Messages({ selectedId }: { selectedId?: string }) {
     setError("");
     loadMatches(controller.signal).then(result => {
       if (!controller.signal.aborted) setMatches(result.data);
+      void loadSessions(controller.signal).then(sessionResult => { if (!controller.signal.aborted) setSessions(sessionResult.data); }).catch(() => {});
     }).catch(reason => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Conversations could not be loaded.");
     })
@@ -195,7 +198,9 @@ export function Messages({ selectedId }: { selectedId?: string }) {
               <strong>{active.partner.display_name}</strong>
               <span className={`chat-live chat-live-${realtimeConfigured ? realtimeStatus : "offline"}`} role="status" aria-live="polite">{!realtimeConfigured ? "Refresh for new messages" : realtimeStatus === "connected" ? "Live" : realtimeStatus === "connecting" ? "Connecting…" : realtimeStatus === "reconnecting" ? "Reconnecting…" : "Refresh for new messages"}</span>
             </div>
-            <Link className="ss-icon-btn" href="/sessions" aria-label="Schedule a session" title="Schedule a session"><CalendarDays size={18} aria-hidden="true" /></Link>
+            {confirmedSession
+              ? <Link className="ss-btn chat-video-action" href={`/sessions/${confirmedSession.id}/call`}><Video size={16} aria-hidden="true" /> Start video call</Link>
+              : <Link className="ss-btn-ghost chat-video-action" href={`/sessions?match=${active.id}`}><CalendarDays size={16} aria-hidden="true" /> Plan a session</Link>}
             <button className="ss-icon-btn" type="button" onClick={() => void refresh()} aria-label="Refresh conversation" title="Refresh"><RefreshCw size={17} aria-hidden="true" /></button>
             <MoreMenu label={`More options for ${active.partner.display_name}`}>
               <SafetyActions targetId={active.partner.id} matchId={active.id} onBlocked={() => router.push("/matches")} />

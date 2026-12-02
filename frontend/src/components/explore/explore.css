@@ -50,6 +50,7 @@
   text-decoration: none; color: var(--text-primary); outline: none;
   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
+.explore-tile-toggle { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .explore-tile-well { display: block; border-radius: 12px; background: #f4efe7; overflow: hidden; }
 .explore-tile-art { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; padding: 6% 8%; transition: transform .3s ease; }
 .explore-tile-name { padding: 0 4px; font-size: 15px; font-weight: 600; letter-spacing: -.1px; }
@@ -57,6 +58,17 @@
 .explore-tile:hover .explore-tile-art { transform: scale(1.04); }
 .explore-tile:focus-visible { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--primary); }
 .explore-tile.is-highlighted { border-color: var(--accent-peach); box-shadow: 0 0 0 2px var(--accent-peach), 0 10px 24px #3d322212; transform: translateY(-2px); }
+.explore-intro { max-width: 640px; margin: -8px 0 16px; color: var(--text-secondary); font-size: 16px; line-height: 1.5; }
+.explore-direction { display: flex; gap: 8px; margin: 0 0 16px; }
+.explore-direction button, .explore-skill-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+.explore-direction button[aria-pressed="true"], .explore-skill-actions button.is-selected { border-color: var(--primary); background: #e3eee5; color: var(--text-primary); font-weight: 600; }
+.explore-skill-options { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
+.explore-skill-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.explore-skill-actions button { min-height: 30px; white-space: nowrap; font-size: 12px; }
+.explore-selection { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 18px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 32px #3d32221c; }
+.explore-selection > div { display: grid; gap: 3px; min-width: 0; }
+.explore-selection > div span { overflow: hidden; color: var(--text-secondary); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.explore-tile-toggle:focus-visible, .explore-direction button:focus-visible, .explore-skill-actions button:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 
 .explore-empty { padding: 48px 0; text-align: center; color: var(--text-secondary); }
 .explore-empty p { margin: 0 0 14px; font-size: 16px; }

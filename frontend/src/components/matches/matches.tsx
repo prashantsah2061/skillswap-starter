@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CalendarDays, MessageCircle } from "lucide-react";
 import { loadMatches, type MatchSummary } from "@/lib/discovery/client";
 import { SafetyActions } from "@/components/safety/safety-actions";
-import { PageHeader, Empty, Avatar, MoreMenu } from "@/components/ui/simple";
+import { PageHeader, Empty, Avatar, Chips, MoreMenu } from "@/components/ui/simple";
 
 const DAY = 86_400_000;
 
@@ -29,6 +29,7 @@ export function Matches() {
     <PageHeader title="Matches" pose={matches.length ? "cheer" : "think"}>
       <Link className="ss-btn-ghost" href="/sessions"><CalendarDays size={16} aria-hidden="true" /> Sessions</Link>
     </PageHeader>
+    <p className="ss-muted matches-intro">People you’ve both chosen to connect with. Open a conversation to say hello, then plan a skill exchange together.</p>
     {loading && <p className="ss-loading" role="status">Loading matches…</p>}
     {error && <div className="ss-error"><span role="alert">{error}</span><button className="ss-btn-ghost" onClick={() => { setLoading(true); setError(""); setRetry(value => value + 1); }}>Try again</button></div>}
     {!loading && !error && !matches.length && <Empty title="No matches yet"><Link className="ss-btn" href="/dashboard">Find someone to swap with</Link></Empty>}
@@ -43,7 +44,15 @@ export function Matches() {
           <SafetyActions targetId={match.partner.id} matchId={match.id} onBlocked={() => location.reload()} />
         </MoreMenu>
       </div>
+      <div className="match-reason">
+        {match.partner.compatibility.you_can_learn.length > 0 && <p>You can learn {match.partner.compatibility.you_can_learn.map(skill => skill.name).join(", ")} from {match.partner.display_name.split(" ")[0]}.</p>}
+        {match.partner.compatibility.you_can_teach.length > 0 && <p>{match.partner.display_name.split(" ")[0]} can learn {match.partner.compatibility.you_can_teach.map(skill => skill.name).join(", ")} from you.</p>}
+        {!match.partner.compatibility.you_can_learn.length && !match.partner.compatibility.you_can_teach.length && <p>You both showed interest in connecting. Review each other’s skills to choose a topic.</p>}
+      </div>
       {match.partner.bio && <p className="person-bio">{match.partner.bio}</p>}
+      {match.partner.meeting_preference && <p className="match-when">Prefers {match.partner.meeting_preference === "either" ? "online or in person" : match.partner.meeting_preference === "online" ? "online meetings" : "in-person meetings"}</p>}
+      {match.partner.teaches.length > 0 && <div className="match-skills"><span className="ss-label">Can teach</span><Chips items={match.partner.teaches} tone="teach" /></div>}
+      {match.partner.learns.length > 0 && <div className="match-skills"><span className="ss-label">Wants to learn</span><Chips items={match.partner.learns} tone="learn" /></div>}
       <div className="person-actions">
         <Link className="ss-btn" href={`/messages/${match.id}`}><MessageCircle size={16} aria-hidden="true" /> Message</Link>
         <Link className="ss-icon-btn" href="/sessions" aria-label={`Schedule a session with ${match.partner.display_name}`} title="Schedule a session"><CalendarDays size={18} aria-hidden="true" /></Link>

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Plus, Video } from "lucide-react";
+import { MessageCircle, Plus, Video } from "lucide-react";
 import { PageHeader, Empty, Avatar } from "@/components/ui/simple";
 import { changeSession, loadMatches, loadSessions, type MatchSummary, type SessionSummary } from "@/lib/discovery/client";
 
@@ -11,7 +11,7 @@ function localDateTime(value: string) {
   return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
 }
 
-export function Sessions({ selectedId }: { selectedId?: string }) {
+export function Sessions({ selectedId, initialMatchId = "" }: { selectedId?: string; initialMatchId?: string }) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const [matchId, setMatchId] = useState("");
@@ -37,11 +37,11 @@ export function Sessions({ selectedId }: { selectedId?: string }) {
     Promise.all([loadMatches(), loadSessions()]).then(([matchResult, sessionResult]) => {
       if (!active) return;
       setMatches(matchResult.data); setSessions(sessionResult.data);
-      setMatchId(current => current || matchResult.data[0]?.id || "");
+      setMatchId(current => current || initialMatchId || matchResult.data[0]?.id || "");
     }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Sessions could not be loaded."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [initialMatchId]);
 
   async function submitProposal(event: FormEvent) {
     event.preventDefault();
@@ -80,8 +80,8 @@ export function Sessions({ selectedId }: { selectedId?: string }) {
   const STATUS: Record<SessionSummary["status"], string> = { proposed: "Proposed", confirmed: "Confirmed", reschedule_requested: "New time suggested", cancelled: "Cancelled", completed: "Done" };
   const isOpen = (s: SessionSummary) => ["proposed", "confirmed", "reschedule_requested"].includes(s.status);
   const needsReply = sessions.filter(s => isOpen(s) && s.can_accept);
-  const upcoming = sessions.filter(s => isOpen(s) && !s.can_accept).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
-  const past = sessions.filter(s => !isOpen(s));
+  const upcoming = sessions.filter(s => isOpen(s) && !s.can_accept && new Date(s.scheduled_at).getTime() >= Date.now()).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const past = sessions.filter(s => !isOpen(s) || new Date(s.scheduled_at).getTime() < Date.now());
   const showForm = composing || (!loading && !sessions.length && matches.length > 0);
 
   function card(session: SessionSummary) {
@@ -93,6 +93,7 @@ export function Sessions({ selectedId }: { selectedId?: string }) {
         <p className="session-when">{when.toLocaleString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })} · {session.duration_minutes} min</p>
         {session.status === "reschedule_requested" && session.proposed_at && <p className="session-when">Suggested: {new Date(session.proposed_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
         {session.notes && <p className="session-notes">{session.notes}</p>}
+        <Link className="ss-btn-quiet session-conversation" href={`/messages/${session.match_id}`}><MessageCircle size={15} aria-hidden="true" /> Open conversation</Link>
         {isOpen(session) && controls(session)}
       </div>
     </article>;
@@ -102,6 +103,7 @@ export function Sessions({ selectedId }: { selectedId?: string }) {
     <PageHeader title="Sessions" pose="read">
       {matches.length > 0 && <button type="button" className="ss-btn" aria-expanded={showForm} onClick={() => setComposing(value => !value)}><Plus size={16} aria-hidden="true" /> New session</button>}
     </PageHeader>
+    <p className="ss-muted sessions-intro">Plan and manage skill-exchange meetings with your matches. Start or join a video call from a confirmed session; messages remain in the conversation.</p>
     {showForm && <form className="ss-card session-new" onSubmit={submitProposal}>
       <label className="ss-field">With<select className="ss-select" required value={matchId} onChange={event => setMatchId(event.target.value)}><option value="">Choose a match</option>{matches.map(match => <option value={match.id} key={match.id}>{match.partner.display_name}</option>)}</select></label>
       <label className="ss-field">When<input className="ss-input" type="datetime-local" required value={date} onChange={event => setDate(event.target.value)} /></label>
@@ -114,8 +116,8 @@ export function Sessions({ selectedId }: { selectedId?: string }) {
     {!loading && !matches.length && !sessions.length && <Empty title="Match with someone to plan a session"><Link className="ss-btn" href="/dashboard">Find someone to swap with</Link></Empty>}
     {!loading && matches.length > 0 && !sessions.length && !error && <p className="ss-muted">No sessions yet — pick a time above.</p>}
     {!!needsReply.length && <section><h2 className="ss-section-title">Needs your reply</h2><div className="session-list">{needsReply.map(card)}</div></section>}
-    {!!upcoming.length && <section><h2 className="ss-section-title">Coming up</h2><div className="session-list">{upcoming.map(card)}</div></section>}
-    {!!past.length && <section><h2 className="ss-section-title">Past</h2><div className="session-list is-past">{past.map(card)}</div></section>}
+    {!!upcoming.length && <section><h2 className="ss-section-title">Upcoming</h2><div className="session-list">{upcoming.map(card)}</div></section>}
+    {!!past.length && <section><h2 className="ss-section-title">Past sessions</h2><div className="session-list is-past">{past.sort((a,b) => b.scheduled_at.localeCompare(a.scheduled_at)).map(card)}</div></section>}
     {selectedId && !loading && !sessions.some(session => session.id === selectedId) && <Empty title="This session isn’t available"><Link className="ss-btn-ghost" href="/sessions">All sessions</Link></Empty>}
   </div>;
 }

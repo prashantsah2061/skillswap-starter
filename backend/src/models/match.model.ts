@@ -1,6 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import { DiscoveryError, unavailable } from "../lib/discovery/errors";
+
+const skillRowsSchema = z.array(z.object({
+  user_id: z.string().uuid(), skill_id: z.string().uuid(), direction: z.enum(["teach", "learn"]),
+  skills: z.object({ id: z.string().uuid(), name: z.string() }),
+}));
+const preferencesSchema = z.array(z.object({ id: z.string().uuid(), meeting_preference: z.enum(["online", "in_person", "either"]).nullable() }));
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -33,6 +40,22 @@ export function matchModel(client: SupabaseClient) {
         user_id: string; display_name: string; bio: string; avatar_path: string | null;
       }[];
       const byId = new Map(partners.map((partner) => [partner.user_id, partner] as const));
+      const [preferenceResult, skillResult] = await Promise.all([
+        client.from("profiles").select("id,meeting_preference").in("id", partnerIds),
+        client.from("user_skills").select("user_id,skill_id,direction,skills!inner(id,name)")
+          .in("user_id", [actorId, ...partnerIds]).order("user_id").order("skill_id"),
+      ]);
+      const preferences = preferencesSchema.safeParse(preferenceResult.data);
+      const skillRows = skillRowsSchema.safeParse(skillResult.data);
+      if (preferenceResult.error || !preferences.success || skillResult.error || !skillRows.success) {
+        throw unavailableAt("match_details_query", preferenceResult.error?.code ?? skillResult.error?.code);
+      }
+      const preferenceById = new Map(preferences.data.map((row) => [row.id, row.meeting_preference] as const));
+      const skillsByUser = new Map<string, typeof skillRows.data>();
+      for (const row of skillRows.data) skillsByUser.set(row.user_id, [...(skillsByUser.get(row.user_id) ?? []), row]);
+      const ownSkills = skillsByUser.get(actorId) ?? [];
+      const ownLearnIds = new Set(ownSkills.filter((row) => row.direction === "learn").map((row) => row.skill_id));
+      const ownTeachIds = new Set(ownSkills.filter((row) => row.direction === "teach").map((row) => row.skill_id));
       return visibleMatches.map((row) => {
         const partnerId = row.user_a === actorId ? row.user_b : row.user_a;
         const partner = byId.get(partnerId);
@@ -40,9 +63,19 @@ export function matchModel(client: SupabaseClient) {
         const avatarUrl = partner.avatar_path
           ? client.storage.from("avatars").getPublicUrl(partner.avatar_path).data.publicUrl
           : null;
+        const partnerSkills = skillsByUser.get(partnerId) ?? [];
         return {
           id: row.id, created_at: row.created_at,
-          partner: { id: partner.user_id, display_name: partner.display_name, bio: partner.bio, avatar_url: avatarUrl },
+          partner: {
+            id: partner.user_id, display_name: partner.display_name, bio: partner.bio, avatar_url: avatarUrl,
+            meeting_preference: preferenceById.get(partnerId) ?? null,
+            teaches: partnerSkills.filter((skill) => skill.direction === "teach").map((skill) => skill.skills),
+            learns: partnerSkills.filter((skill) => skill.direction === "learn").map((skill) => skill.skills),
+            compatibility: {
+              you_can_learn: partnerSkills.filter((skill) => skill.direction === "teach" && ownLearnIds.has(skill.skill_id)).map((skill) => skill.skills),
+              you_can_teach: partnerSkills.filter((skill) => skill.direction === "learn" && ownTeachIds.has(skill.skill_id)).map((skill) => skill.skills),
+            },
+          },
         };
       });
     },

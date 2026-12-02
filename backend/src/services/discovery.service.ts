@@ -11,7 +11,13 @@ export async function discover(source: DiscoverySource, actorId: string, query: 
   const actor = skillsByDirection(listings);
   const reason = !profile ? "PROFILE_REQUIRED" : !actor.teaches.length || !actor.learns.length ? "SKILLS_REQUIRED" : null;
   if (reason && !query.browse) return { data: [], meta: { next_cursor: null, reason } };
-  const search = query.search;
+  // Explore encodes the direction a selected skill means for the other member:
+  // `teach:python` means the user wants to learn Python, so candidates must
+  // teach it. Unprefixed search terms keep the existing browse behavior.
+  const search = query.search?.split(",").map(raw => {
+    const match = /^(teach|learn):(.*)$/.exec(raw.trim());
+    return match ? { direction: match[1] as "teach" | "learn", term: match[2] } : { direction: null, term: raw.trim() };
+  }).filter(item => item.term) ?? [];
 
   const eligible: DiscoveryCandidate[] = [];
   let after: string | null = null;
@@ -37,8 +43,9 @@ export async function discover(source: DiscoverySource, actorId: string, query: 
       const recommendation = reason ? null : candidateRecommendation(actor, profile?.meeting_preference ?? null, listings, candidate, candidateSkills);
       if (query.browse) {
         if (query.skillId && !candidateSkills.some((row) => row.direction === "teach" && row.skill_id === query.skillId)) continue;
-        if (search && ![candidate.display_name, ...candidateSkills.map((row) => row.skill.name)]
-          .some((label) => label.normalize("NFC").toLowerCase().includes(search))) continue;
+        if (search.length && !search.some(({ term, direction }) =>
+          candidate.display_name.normalize("NFC").toLowerCase().includes(term)
+          || candidateSkills.some(row => (!direction || row.direction === direction) && row.skill.name.normalize("NFC").toLowerCase().includes(term)))) continue;
         eligible.push(recommendation ?? {
           ...candidate, ...skillsByDirection(candidateSkills),
           compatibility: { you_can_learn: [], you_can_teach: [] },

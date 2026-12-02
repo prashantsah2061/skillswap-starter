@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { Dices, Search, X } from "lucide-react";
+import { Check, Dices, Search, X } from "lucide-react";
 import { categories } from "@/lib/frontend-data";
 import { Girl, type GirlPose } from "@/components/girl/girl";
 import { useReducedEffects } from "@/components/auth/motion-preferences";
@@ -20,8 +20,11 @@ export function ExploreHome() {
   const [hovered, setHovered] = useState<string | null>(null);
   const [shuffling, setShuffling] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [direction, setDirection] = useState<"learn" | "teach">("learn");
+  const [selected, setSelected] = useState<{ name: string; direction: "learn" | "teach" }[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const tileRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const tileRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -60,7 +63,12 @@ export function ExploreHome() {
     <div className="explore-home">
       <header className="explore-hero">
         <div className="explore-hero-copy">
-          <h1>What do you want to learn?</h1>
+            <h1>Find your next skill swap</h1>
+            <p className="explore-intro">Choose skills you want to learn or can teach. Your choices stay here until you’re ready to find people.</p>
+            <div className="explore-direction" role="group" aria-label="Choose what the selected skill means">
+              <button type="button" aria-pressed={direction === "learn"} onClick={() => setDirection("learn")}>I want to learn</button>
+              <button type="button" aria-pressed={direction === "teach"} onClick={() => setDirection("teach")}>I can teach</button>
+            </div>
           <div className="explore-tools">
             <label className="explore-search">
               <Search size={18} aria-hidden="true" />
@@ -95,19 +103,37 @@ export function ExploreHome() {
           <motion.div key={c.id}
             initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
             transition={{ duration: .35, delay: reduced ? 0 : Math.min(i, 20) * .025 }}>
-            <Link
-              href={`/explore/${c.id}`}
-              ref={el => { tileRefs.current[c.id] = el; }}
-              className={`explore-tile${highlighted === c.id ? " is-highlighted" : ""}`}
+            <article
+              className={`explore-tile${highlighted === c.id || expanded === c.id ? " is-highlighted" : ""}`}
               onPointerMove={e => { if (e.pointerType === "mouse" && hovered !== c.id) setHovered(c.id); }} onPointerLeave={() => setHovered(null)}
-              onFocus={() => setHovered(c.id)} onBlur={() => setHovered(null)}
             >
-              <span className="explore-tile-well"><AreaArt id={c.id} className="explore-tile-art" /></span>
-              <span className="explore-tile-name">{c.name}</span>
-            </Link>
+              <button type="button" ref={el => { tileRefs.current[c.id] = el; }} className="explore-tile-toggle" aria-expanded={expanded === c.id}
+                onFocus={() => setHovered(c.id)} onBlur={() => setHovered(null)} onClick={() => { setExpanded(current => current === c.id ? null : c.id); setPicked(c.id); }}>
+                <span className="explore-tile-well"><AreaArt id={c.id} className="explore-tile-art" /></span>
+                <span className="explore-tile-name">{c.name}</span>
+              </button>
+              {expanded === c.id && <div className="explore-skill-options">
+                {c.skills.map(skill => {
+                  const active = selected.some(item => item.name === skill && item.direction === direction);
+                  return <span key={skill} className="explore-skill-row">
+                    <span>{skill}</span>
+                    <span className="explore-skill-actions">
+                      <button type="button" className={active ? "is-selected" : ""} aria-pressed={active} onClick={() => setSelected(current => active ? current.filter(item => !(item.name === skill && item.direction === direction)) : [...current, { name: skill, direction }])}>
+                        {active ? <><Check size={14} aria-hidden="true" /> Selected</> : `Select to ${direction === "learn" ? "learn" : "teach"}`}
+                      </button>
+                    </span>
+                  </span>;
+                })}
+              </div>}
+            </article>
           </motion.div>
         ))}
       </div>
+
+      {selected.length > 0 && <div className="explore-selection" aria-live="polite">
+        <div><strong>{selected.length} skill{selected.length === 1 ? "" : "s"} selected</strong><span>{selected.map(item => `${item.direction === "learn" ? "Learn" : "Teach"} ${item.name}`).join(" · ")}</span></div>
+        <Link className="ss-btn" href={`/discover?q=${encodeURIComponent([...new Set(selected.map(item => `${item.direction === "learn" ? "teach" : "learn"}:${item.name}`))].join(","))}`}>Find a match</Link>
+      </div>}
 
       {!areas.length && (
         <div className="explore-empty">

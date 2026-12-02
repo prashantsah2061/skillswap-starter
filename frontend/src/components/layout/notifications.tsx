@@ -66,8 +66,7 @@ export function Notifications() {
     if (next) {
       const now = Date.now();
       window.localStorage.setItem(SEEN_KEY, String(now));
-      // keep dots visible while the panel is open; clear them on close
-      setTimeout(() => setSeen(now), 1200);
+      setSeen(now);
     }
   }
 
@@ -75,7 +74,7 @@ export function Notifications() {
     <div className="ss-notify" ref={root}>
       <button type="button" className={`ss-nav-icon${open ? " is-open" : ""}`} aria-label={unread ? `Notifications, ${unread} new` : "Notifications"} aria-expanded={open} onClick={toggle}>
         <Bell size={20} aria-hidden="true" />
-        {unread > 0 && <span className="ss-nav-dot" aria-hidden="true" />}
+        {unread > 0 && <span className="ss-nav-count" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
       </button>
       {open && (
         <div className="ss-notify-panel" role="dialog" aria-label="Notifications">
@@ -96,6 +95,7 @@ export function Notifications() {
               </li>
             ))}
           </ul>}
+          <p className="ss-notify-footnote">Read state is saved on this device only.</p>
         </div>
       )}
     </div>

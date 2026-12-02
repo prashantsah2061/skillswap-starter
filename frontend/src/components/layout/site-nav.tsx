@@ -10,7 +10,8 @@ import "./nav.css";
 
 const TABS: { name: string; href: string; match: string[] }[] = [
   { name: "Discover", href: "/dashboard", match: ["/dashboard", "/explore", "/discover"] },
-  { name: "Matches", href: "/matches", match: ["/matches", "/sessions"] },
+  { name: "Matches", href: "/matches", match: ["/matches"] },
+  { name: "Sessions", href: "/sessions", match: ["/sessions"] },
   { name: "Profile", href: "/onboarding", match: ["/onboarding", "/profile"] },
 ];
 
