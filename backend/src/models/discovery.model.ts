@@ -55,7 +55,8 @@ export function discoveryModel(client: SupabaseClient): DiscoverySource {
         .order("id").range(offset, offset + BATCH_SIZE - 1), profileSchema);
     },
     async ownProfile(actorId) {
-      const { data, error } = await read(client.from("profiles").select("id,display_name,bio,meeting_preference").eq("id", actorId).is("suspended_at", null).maybeSingle());
+      const { data, error } = await read(client.from("profiles").select("id,display_name,bio,meeting_preference")
+        .eq("id", actorId).eq("visible", true).eq("onboarded", true).is("suspended_at", null).maybeSingle());
       if (error) throw unavailable();
       if (data === null) return null;
       const parsed = profileSchema.safeParse(data);

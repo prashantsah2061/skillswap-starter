@@ -45,7 +45,7 @@ export function publicProfileModel(client: SupabaseClient) {
         : client.from("profiles").insert({ id: actor, ...input });
       return read(query.select("id,display_name,bio,meeting_preference").single(), profile);
     },
-    async addSkill(actor: string, input: { skill_id: string; direction: "teach" | "learn"; level: "beginner" | "intermediate" | "advanced"; goal_level: "beginner" | "intermediate" | "advanced" | null }) {
+    async addSkill(actor: string, input: { skill_id: string; direction: "teach" | "learn"; level: "beginner" | "intermediate" | "advanced"; goal_level: "beginner" | "intermediate" | "advanced" | null }, preserveExisting = false) {
       if (!await own(actor)) throw new DiscoveryError(409, "PROFILE_REQUIRED", "Save your public profile first.");
       const exists = await read(client.from("skills").select("id,name").eq("id", input.skill_id).maybeSingle(), skill.nullable());
       if (!exists) throw new DiscoveryError(400, "VALIDATION_ERROR", "Choose a skill from the catalog.");
@@ -55,6 +55,7 @@ export function publicProfileModel(client: SupabaseClient) {
         onConflict: "user_id,skill_id,direction", ignoreDuplicates: true,
       });
       if (error) throw unavailable();
+      if (preserveExisting) return input;
       const { error: levelError } = await client.from("user_skills").update({ level: input.level, goal_level: input.goal_level })
         .eq("user_id", actor).eq("skill_id", input.skill_id).eq("direction", input.direction);
       if (levelError) throw unavailable();
@@ -68,6 +69,8 @@ export function publicProfileModel(client: SupabaseClient) {
     },
     async publish(actor: string) {
       const { data, error } = await client.rpc("publish_my_public_profile");
+      if (error?.code === "22023") throw new DiscoveryError(400, "VALIDATION_ERROR", "Choose at least one skill to learn or teach.");
+      if (error?.code === "P0002") throw new DiscoveryError(409, "PROFILE_REQUIRED", "Save your public profile first.");
       if (error || data !== true) throw unavailable();
       return { id: actor, visible: true, onboarded: true };
     },

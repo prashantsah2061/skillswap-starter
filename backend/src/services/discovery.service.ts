@@ -9,9 +9,7 @@ export async function discover(source: DiscoverySource, actorId: string, query: 
   query = { ...query, offset: query.offset ?? 0, after: query.after ?? null, rankAfter: query.rankAfter ?? null, skillId: query.skillId ?? null, mode: query.mode ?? null, includeSkipped: query.includeSkipped ?? false };
   const [profile, listings] = await Promise.all([source.ownProfile(actorId), source.skillsFor([actorId])]);
   const actor = skillsByDirection(listings);
-  // A learning goal is enough to find a teacher. Teaching skills improve the
-  // odds of a reciprocal swap, but are optional for a credit-based lesson.
-  const reason = !profile ? "PROFILE_REQUIRED" : !actor.learns.length ? "SKILLS_REQUIRED" : null;
+  const reason = !profile ? "PROFILE_REQUIRED" : !listings.length ? "SKILLS_REQUIRED" : null;
   if (reason && !query.browse) return { data: [], meta: { next_cursor: null, reason } };
   // Explore encodes the direction a selected skill means for the other member:
   // `teach:python` means the user wants to learn Python, so candidates must

@@ -7,7 +7,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 // Deterministic hook/effect fixture for exercising production screen callbacks.
 // This is mocked React interaction verification, not a browser or DOM test.
-function screen(file, name, client, mocks = {}) {
+function screen(file, name, client, mocks = {}, props = {}) {
   const slots = [], pending = [];
   let index = 0;
   const hooks = { ...React,
@@ -38,9 +38,9 @@ function screen(file, name, client, mocks = {}) {
     '@/components/demo/ui': { Badge: ({ children }) => React.createElement('span', null, children) },
     '@/lib/discovery/client': client,
     ...mocks,
-  }, { Error })[name];
+  }, { Error, URLSearchParams })[name];
   let tree;
-  const render = () => { index = 0; tree = component({}); return renderToStaticMarkup(tree); };
+  const render = () => { index = 0; tree = component(props); return renderToStaticMarkup(tree); };
   function elements(node) {
     if (!node || typeof node !== 'object') return [];
     if (Array.isArray(node)) return node.flatMap(elements);
@@ -66,6 +66,7 @@ class PublicApiError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 const empty = reason => ({ data: [], meta: { next_cursor: null, reason } });
+const { withSkillChoices } = loadTs('frontend/src/lib/discovery/client.ts');
 
 test('signup advertises the free time credit and the account labels the grant', async () => {
   const signup = screen('frontend/src/components/auth/signup-screen.tsx', 'SignupScreen', {}, {
@@ -111,7 +112,7 @@ for (const [component, folder, loadingText, emptyText] of [
 test('discovery screen renders loading, onboarding, true empty, provider errors and auth recovery without demo fallback', async () => {
   for (const [result, error, expected] of [
     [empty('PROFILE_REQUIRED'), null, 'Tell people a bit about you first'],
-    [empty('SKILLS_REQUIRED'), null, 'Add a skill you want to learn'],
+    [empty('SKILLS_REQUIRED'), null, 'Add a skill to learn or teach'],
     [empty(null), null, 'No new people right now'],
     [null, new PublicApiError(503, 'DISCOVERY_UNAVAILABLE', 'Service unavailable'), 'Service unavailable'],
     [null, new PublicApiError(401, 'UNAUTHORIZED', 'Sign in to continue.'), 'Sign in again'],
@@ -192,26 +193,103 @@ test('Discover shows browse cards before onboarding and submits a new member sea
 test('public onboarding lets a learner publish without inventing a teaching skill and reports partial-save retry', async () => {
   const saved = [];
   let fail = true;
-  const view = screen('frontend/src/components/discover/public-onboarding.tsx', 'PublicOnboarding', { PublicApiError,
+  const view = screen('frontend/src/components/discover/public-onboarding.tsx', 'PublicOnboarding', { PublicApiError, withSkillChoices,
     loadPublicOnboarding: async () => ({ profile: null, catalog: [{ id: id(101), name: 'Python' }, { id: id(102), name: 'Guitar' }], selections: [] }),
     savePublicOnboarding: async (profile, selections) => { saved.push({ profile, selections }); if (fail) throw new PublicApiError(503, 'DISCOVERY_UNAVAILABLE', 'Temporary failure'); },
   });
   assert.match(view.render(), /Loading your profile/);
-  assert.match(await view.settle(), /Add at least one learning goal/);
+  assert.match(await view.settle(), /Add at least one skill to learn or teach/);
   const input = () => view.find(node => node.type === 'input');
   assert.equal(input().props.value, '');
   input().props.onChange({ target: { value: 'Explicit public name' } }); view.render();
   let form = view.find(node => node.type === 'form');
   await form.props.onSubmit({ preventDefault() {} });
-  assert.match(view.render(), /Choose at least one skill you want to learn/); assert.equal(saved.length, 0);
+  assert.match(view.render(), /Choose at least one skill to learn or teach/); assert.equal(saved.length, 0);
   view.find(node => node.type === 'select' && node.props['aria-label'] === 'Add a skill to learn').props.onChange({ target: { value: id(102) } });
   view.render();
   await view.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   assert.match(view.render(), /Some changes may already be saved/);
   fail = false;
   await view.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
-  assert.match(view.render(), /Saved\. .*Find people/);
+  assert.match(view.render(), /Saved\. .*Find matches/);
   assert.deepEqual(JSON.parse(JSON.stringify(saved[1])), { profile: { display_name: 'Explicit public name', bio: '', meeting_preference: null }, selections: [
     { skill_id: id(102), direction: 'learn', level: 'beginner', goal_level: null },
   ] });
+});
+
+test('Explore keeps teach and learn searches separate and saves each skill in the selected direction', async () => {
+  for (const profile of [{ display_name: 'Existing profile' }, null]) {
+    const calls = [];
+    const view = screen('frontend/src/components/explore/explore-home.tsx', 'ExploreHome', {
+      loadPublicOnboarding: async () => ({
+        profile, catalog: [
+          { id: id(101), name: 'Python' }, { id: id(102), name: 'Guitar' }, { id: id(103), name: 'JavaScript' },
+        ], selections: [],
+      }),
+      saveExploredSkills: async choices => calls.push(JSON.parse(JSON.stringify(choices))),
+    }, {
+      'next/navigation': { useRouter: () => ({ push: path => calls.push(path) }) },
+      'motion/react': {
+        AnimatePresence: ({ children }) => children,
+        motion: { div: ({ children }) => React.createElement('div', null, children), span: 'span' },
+      },
+      '@/components/girl/girl': { Girl: () => null },
+      '@/components/auth/motion-preferences': { useReducedEffects: () => true },
+    });
+    view.render();
+    await view.settle();
+    const click = text => view.find(node => node.type === 'button' && node.props.children === text).props.onClick();
+    const search = () => view.find(node => node.type === 'input' && node.props.type === 'search').props;
+    const choice = label => view.find(node => node.type === 'button' && node.props['aria-label'] === label)?.props;
+    const typeSearch = value => { search().onChange({ target: { value } }); view.render(); };
+
+    click('I can teach');
+    view.render();
+    assert.equal(search()['aria-label'], 'Search skills to teach');
+    typeSearch(' PyTh ');
+    assert.equal(choice('Teach JavaScript'), undefined);
+    choice('Teach Python').onClick();
+
+    click('I want to learn');
+    view.render();
+    assert.equal(search()['aria-label'], 'Search skills to learn');
+    assert.equal(search().value, '');
+    typeSearch('python');
+    assert.equal(choice('Learn Python')['aria-pressed'], false);
+    typeSearch('guitar');
+    choice('Learn Guitar').onClick();
+
+    click('I can teach');
+    view.render();
+    assert.equal(search().value, ' PyTh ');
+    assert.equal(choice('Teach Python')['aria-pressed'], true);
+    click('I want to learn');
+    view.render();
+    assert.equal(search().value, 'guitar');
+    assert.equal(choice('Learn Guitar')['aria-pressed'], true);
+    click('Find matches');
+    await view.settle();
+    assert.deepEqual(calls, profile
+      ? [[{ skill_id: id(101), direction: 'teach' }, { skill_id: id(102), direction: 'learn' }], '/discover']
+      : [`/onboarding?teach=${id(101)}&learn=${id(102)}`]);
+  }
+});
+
+test('first-time Explore choices can publish a teaching-only profile', async () => {
+  const saved = [];
+  const view = screen('frontend/src/components/discover/public-onboarding.tsx', 'PublicOnboarding', {
+    withSkillChoices, PublicApiError,
+    loadPublicOnboarding: async () => ({ profile: null, catalog: [{ id: id(101), name: 'Python' }], selections: [] }),
+    savePublicOnboarding: async (profile, selections) => saved.push(JSON.parse(JSON.stringify({ profile, selections }))),
+  }, {}, { choices: [{ skill_id: id(101), direction: 'teach' }, { skill_id: id(102), direction: 'learn' }] });
+  view.render();
+  await view.settle();
+  view.find(node => node.type === 'input').props.onChange({ target: { value: 'Teacher' } });
+  view.render();
+  await view.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.deepEqual(saved, [{
+    profile: { display_name: 'Teacher', bio: '', meeting_preference: null },
+    selections: [{ skill_id: id(101), direction: 'teach', level: 'beginner', goal_level: null }],
+  }]);
+  assert.match(view.render(), /Saved\. .*Find matches/);
 });

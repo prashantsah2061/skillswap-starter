@@ -27,14 +27,18 @@ export function Sessions({ selectedId, initialMatchId = "" }: { selectedId?: str
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [composing, setComposing] = useState(Boolean(initialMatchId));
-  const [exchangeType, setExchangeType] = useState<SessionSummary["exchange_type"]>("swap");
-  const [skill, setSkill] = useState("");
+  const [exchangeChoice, setExchangeChoice] = useState<SessionSummary["exchange_type"] | null>(null);
+  const [skillChoice, setSkillChoice] = useState<string | null>(null);
   const [returnSkill, setReturnSkill] = useState("");
   const [ownSkills, setOwnSkills] = useState<PublicSkill[] | null>(null);
   const [skillsError, setSkillsError] = useState(false);
   const [retrySkills, setRetrySkills] = useState(0);
   const { credits, error: creditError, reload: reloadCredits } = useCredits();
   const partner = matches.find(match => match.id === matchId)?.partner;
+  const learningFit = partner?.compatibility.you_can_learn[0];
+  const oneWayLesson = learningFit && !partner.compatibility.you_can_teach.length;
+  const exchangeType = exchangeChoice ?? (oneWayLesson ? "lesson" : "swap");
+  const skill = skillChoice ?? (exchangeType === "lesson" ? learningFit?.id ?? "" : "");
   const canPropose = exchangeType === "swap" || Boolean(
     skill && (exchangeType === "lesson" ? credits && credits.available >= duration : returnSkill)
   );
@@ -180,15 +184,15 @@ export function Sessions({ selectedId, initialMatchId = "" }: { selectedId?: str
     </PageHeader>
     <p className="ss-muted sessions-intro">Plan a direct swap or learn with time credits. 1 credit = 1 hour of teaching. <Link href="/profile#credits-title">View your credits</Link></p>
     {showForm && <form className="ss-card session-new" onSubmit={submitProposal}>
-      <label className="ss-field">With<select className="ss-select" required value={matchId} onChange={event => { setMatchId(event.target.value); setSkill(""); }}><option value="">Choose a match</option>{matches.map(match => <option value={match.id} key={match.id}>{match.partner.display_name}</option>)}</select></label>
+      <label className="ss-field">With<select className="ss-select" required value={matchId} onChange={event => { setMatchId(event.target.value); setExchangeChoice(null); setSkillChoice(null); }}><option value="">Choose a match</option>{matches.map(match => <option value={match.id} key={match.id}>{match.partner.display_name}</option>)}</select></label>
       <label className="ss-field">Session type<select className="ss-select" value={exchangeType}
-        onChange={event => { setExchangeType(event.target.value as SessionSummary["exchange_type"]); setSkill(""); setReturnSkill(""); }}>
+        onChange={event => { setExchangeChoice(event.target.value as SessionSummary["exchange_type"]); setSkillChoice(null); setReturnSkill(""); }}>
         <option value="swap">Direct skill swap</option>
         <option value="lesson">Credit lesson · I want to learn</option>
         <option value="earning_swap">Credit-earning swap · we both teach</option>
       </select></label>
       {exchangeType !== "swap" && <label className="ss-field">Skill {partner?.display_name ?? "your partner"} will teach
-        <select className="ss-select" required value={skill} onChange={event => setSkill(event.target.value)}>
+        <select className="ss-select" required value={skill} onChange={event => setSkillChoice(event.target.value)}>
           <option value="">Choose a skill</option>
           {(partner?.teaches ?? []).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>

@@ -14,7 +14,9 @@ async function change(request: Request, remove: boolean) {
     const { client, user } = await requirePublicApiUser();
     const input = await publicInput(request, publicSkillSchema);
     const model = publicProfileModel(client);
-    return remove ? model.removeSkill(user.id, input) : model.addSkill(user.id, input);
+    if (remove) return model.removeSkill(user.id, input);
+    const preserveExisting = new URL(request.url).searchParams.get("preserve_existing") === "true";
+    return model.addSkill(user.id, input, preserveExisting);
   });
 }
 export async function POST(request: Request) { return change(request, false); }

@@ -4,9 +4,11 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { PageHeader, Avatar, Chips } from "@/components/ui/simple";
 import { ProfileTabs } from "@/components/ui/profile-tabs";
-import { loadPublicOnboarding, savePublicOnboarding, PublicApiError, type PublicSkill, type PublicSelection } from "@/lib/discovery/client";
+import { loadPublicOnboarding, savePublicOnboarding, withSkillChoices, PublicApiError, type PublicSkill, type PublicSelection, type SkillChoice } from "@/lib/discovery/client";
 
-export function PublicOnboarding() {
+const noChoices: SkillChoice[] = [];
+
+export function PublicOnboarding({ choices = noChoices }: { choices?: SkillChoice[] }) {
   const [catalog, setCatalog] = useState<PublicSkill[]>([]);
   const [selections, setSelections] = useState<PublicSelection[]>([]);
   const [name, setName] = useState("");
@@ -23,7 +25,9 @@ export function PublicOnboarding() {
     const controller = new AbortController();
     loadPublicOnboarding(controller.signal).then(value => {
       if (controller.signal.aborted) return;
-      setCatalog(value.catalog); setSelections(value.selections);
+      const available = new Set(value.catalog.map(skill => skill.id));
+      setCatalog(value.catalog);
+      setSelections(withSkillChoices(value.selections, choices.filter(choice => available.has(choice.skill_id))));
       setName(value.profile?.display_name || ""); setBio(value.profile?.bio || "");
       setPreference(value.profile?.meeting_preference || "");
       setReady(true); setError(""); setAuthPath(null);
@@ -33,14 +37,14 @@ export function PublicOnboarding() {
       if (reason instanceof PublicApiError) setAuthPath(reason.status === 401 ? "/login" : reason.code === "MFA_REQUIRED" ? "/mfa" : null);
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [reload]);
+  }, [choices, reload]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (saving || !ready) return;
     setSaved(false); setError("");
-    if (!selections.some(row => row.direction === "learn")) {
-      setError("Choose at least one skill you want to learn. Teaching skills are optional."); return;
+    if (!selections.length) {
+      setError("Choose at least one skill to learn or teach."); return;
     }
     setSaving(true);
     try { await savePublicOnboarding({ display_name: name.trim(), bio: bio.trim(), meeting_preference: preference || null }, selections); setSaved(true); }
@@ -55,7 +59,7 @@ export function PublicOnboarding() {
   const chipsFor = (direction: "teach" | "learn") => selections.filter(row => row.direction === direction).map(row => ({ id: row.skill_id, name: skillName(row.skill_id) }));
   const missingForMatching = [
     !bio.trim() && "Add a short bio so people know what you’re looking for.",
-    !selections.some(row => row.direction === "learn") && "Add at least one skill you want to learn.",
+    !selections.length && "Add at least one skill to learn or teach.",
     !preference && "Choose how you prefer to meet (online, in person, or either).",
   ].filter(Boolean) as string[];
   const MEET = { online: "Online", in_person: "In person", either: "Either" } as const;
@@ -64,7 +68,7 @@ export function PublicOnboarding() {
     {loading ? <p className="ss-loading" role="status">Loading your profile…</p> : <form className="profile-grid" onSubmit={save}>
       <section className={`ss-card profile-readiness${missingForMatching.length ? " has-missing" : ""}`} aria-labelledby="readiness-title">
         <h2 id="readiness-title">Your public matching profile</h2>
-        <p>Add at least one learning goal. Teaching skills are optional; they can help you find a direct swap.</p>
+        <p>Add a skill to learn, a skill to teach, or both.</p>
         {missingForMatching.length
           ? <ul>{missingForMatching.map(item => <li key={item}>{item}</li>)}</ul>
           : <p className="ss-note">Your key matching details are filled in.</p>}
@@ -107,7 +111,7 @@ export function PublicOnboarding() {
         </fieldset>
         {error && <p className="ss-error" role="alert">{error}</p>}
         {authPath && <Link className="ss-btn" href={authPath}>{authPath === "/mfa" ? "Verify sign-in" : "Sign in again"}</Link>}
-        {saved && <p className="ss-note" role="status">Saved. <Link href="/dashboard">Find people →</Link></p>}
+        {saved && <p className="ss-note" role="status">Saved. <Link href="/discover">Find matches →</Link></p>}
       </section>
     </form>}
   </div>;

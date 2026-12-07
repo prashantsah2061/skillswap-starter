@@ -40,6 +40,7 @@ test("time credits reserve once, require agreement, and settle atomically with p
       "202609210001_initial_schema.sql", "202610280001_private_account_profiles.sql",
       "20261106205430_matching_messaging.sql", "20261106210208_session_scheduling.sql",
       "20261106211146_user_safety_controls.sql", "20261106211800_public_onboarding_visibility.sql",
+      "20261106214000_profile_update_grants.sql", "20261107000100_discovery_ranking_and_visibility.sql",
       "20261202155334_time_credits.sql",
     ]) await db.exec(fs.readFileSync("backend/supabase/migrations/" + migration, "utf8"));
     for (const user of [a, b, outsider]) {
@@ -162,8 +163,14 @@ test("time credits reserve once, require agreement, and settle atomically with p
     await db.query("insert into auth.sessions values ($1,$1)", [learner]);
     await db.query("insert into public.profiles(id, display_name) values ($1,'Learner')", [learner]);
     const teacher = outsider;
-    await db.query("insert into public.user_skills(user_id,skill_id,direction) values ($1,$3,'learn'),($2,$4,'learn'),($2,$3,'teach')",
-      [learner,teacher,guitar,cooking]);
+    await db.exec(fs.readFileSync("backend/supabase/migrations/20261207220644_explore_skill_matching.sql", "utf8"));
+    assert.deepEqual((await db.query("select id from public.skills where lower(name) = 'guitar'")).rows, [{ id: guitar }]);
+    assert.equal((await db.query("select count(*)::int as total from public.skills where name = 'Figma'")).rows[0].total, 1);
+    await role(teacher);
+    await assert.rejects(() => db.query("select public.publish_my_public_profile()"), { code: "22023" });
+    await db.exec("reset role");
+    await db.query("insert into public.user_skills(user_id,skill_id,direction) values ($1,$3,'learn'),($2,$3,'teach')",
+      [learner,teacher,guitar]);
 
     await role(learner);
     const signupBalance = await summary();
@@ -190,6 +197,8 @@ test("time credits reserve once, require agreement, and settle atomically with p
     const teacherBalance = (await summary()).available;
     assert.equal((await db.query("select * from public.record_swipe($1, 'like')", [learner])).rows[0].matched, false);
     await role(learner);
+    assert.deepEqual((await db.query("select skill_id, direction from public.user_skills where user_id = $1", [teacher])).rows,
+      [{ skill_id: guitar, direction: "teach" }]);
     assert.deepEqual(await summary(), signupBalance);
     const connection = (await db.query("select * from public.record_swipe($1, 'like')", [teacher])).rows[0];
     assert.equal(connection.matched, true);

@@ -18,6 +18,7 @@ const discovery = z.object({
 });
 export type PublicSkill = z.infer<typeof skill>;
 export type PublicSelection = Pick<z.infer<typeof listing>, "skill_id" | "direction" | "level" | "goal_level">;
+export type SkillChoice = Pick<PublicSelection, "skill_id" | "direction">;
 const matchSummary = z.object({ id: uuid, created_at: z.string(), partner: publicProfile.extend({
   avatar_url: z.string().url().nullable(),
   teaches: z.array(skill), learns: z.array(skill),
@@ -82,13 +83,35 @@ async function api<T>(url: string, schema: z.ZodType<T>, options: RequestInit = 
   return result.data;
 }
 const write = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const selectionKey = (value: Pick<PublicSelection, "skill_id" | "direction">) => `${value.skill_id}:${value.direction}`;
+const selectionKey = (value: SkillChoice) => `${value.skill_id}:${value.direction}`;
+const selectionsResponse = z.object({ data: z.array(listing) });
+const selectionResponse = z.object({ data: listing });
+
+export function withSkillChoices(current: PublicSelection[], choices: SkillChoice[]) {
+  const merged = new Map(current.map(value => [selectionKey(value), value]));
+  for (const choice of choices) {
+    const key = selectionKey(choice);
+    if (!merged.has(key)) merged.set(key, { ...choice, level: "beginner", goal_level: null });
+  }
+  return [...merged.values()];
+}
+
+function publishPublicProfile() {
+  return api("/api/public-profile", z.object({ data: z.object({ id: uuid, visible: z.literal(true), onboarded: z.literal(true) }) }), write("POST", {}));
+}
+
+export async function saveExploredSkills(choices: SkillChoice[]) {
+  for (const choice of choices) {
+    await api("/api/user-skills?preserve_existing=true", selectionResponse, write("POST", choice));
+  }
+  await publishPublicProfile();
+}
 
 export async function loadPublicOnboarding(signal?: AbortSignal) {
   const [profile, catalog, selections] = await Promise.all([
     api("/api/public-profile", z.object({ data: publicProfile.nullable() }), { signal }),
     api("/api/skills", z.object({ data: z.array(skill) }), { signal }),
-    api("/api/user-skills", z.object({ data: z.array(listing) }), { signal }),
+    api("/api/user-skills", selectionsResponse, { signal }),
   ]);
   return { profile: profile.data, catalog: catalog.data, selections: selections.data };
 }
@@ -96,22 +119,21 @@ export async function loadPublicOnboarding(signal?: AbortSignal) {
 export async function savePublicOnboarding(profile: { display_name: string; bio: string; meeting_preference: "online" | "in_person" | "either" | null }, desired: PublicSelection[]) {
   // Fresh persisted state makes retries reconcile a partially completed save.
   // Never derive public data from private account profiles or demo preferences.
-  const current = await api("/api/user-skills", z.object({ data: z.array(listing) }));
+  const current = await api("/api/user-skills", selectionsResponse);
   const savedProfile = { ...profile, meeting_preference: profile.meeting_preference ?? null };
   const selections = desired.map(value => ({ ...value, level: value.level ?? "beginner" as const, goal_level: value.goal_level ?? null }));
   await api("/api/public-profile", z.object({ data: publicProfile }), write("PATCH", savedProfile));
   const oldKeys = new Set(current.data.map(selectionKey));
   const wanted = new Set(selections.map(selectionKey));
-  const resultSchema = z.object({ data: listing.pick({ skill_id: true, direction: true, level: true, goal_level: true }) });
   for (const value of selections) {
     const old = current.data.find(row => selectionKey(row) === selectionKey(value));
     if (!oldKeys.has(selectionKey(value)) || old?.level !== value.level || old?.goal_level !== value.goal_level)
-      await api("/api/user-skills", resultSchema, write("POST", value));
+      await api("/api/user-skills", selectionResponse, write("POST", value));
   }
   for (const value of current.data) {
-    if (!wanted.has(selectionKey(value))) await api("/api/user-skills", resultSchema, write("DELETE", { skill_id: value.skill_id, direction: value.direction }));
+    if (!wanted.has(selectionKey(value))) await api("/api/user-skills", selectionResponse, write("DELETE", { skill_id: value.skill_id, direction: value.direction }));
   }
-  const saved = await api("/api/user-skills", z.object({ data: z.array(listing) }));
+  const saved = await api("/api/user-skills", selectionsResponse);
   const savedKeys = new Set(saved.data.map(selectionKey));
   if (savedKeys.size !== wanted.size || [...wanted].some(key => !savedKeys.has(key)) || selections.some(value => {
     const row = saved.data.find(item => selectionKey(item) === selectionKey(value));
@@ -119,7 +141,7 @@ export async function savePublicOnboarding(profile: { display_name: string; bio:
   })) {
     throw new PublicApiError(409, "PROFILE_CHANGED", "Your skills changed during saving. Reload and review them.");
   }
-  await api("/api/public-profile", z.object({ data: z.object({ id: uuid, visible: z.literal(true), onboarded: z.literal(true) }) }), write("POST", {}));
+  await publishPublicProfile();
 }
 
 export function loadDiscovery(cursor: string | null = null, signal?: AbortSignal, filters: { skillId?: string; mode?: "online" | "in_person"; includeSkipped?: boolean; browse?: boolean; search?: string } = {}) {

@@ -109,11 +109,10 @@ test('browse includes members without skill overlap and search preserves exclusi
   assert.deepEqual(json(beforeOnboarding.data.map(row => row.id)), [id(2)]);
 });
 
-test('missing profile and missing learning goal have distinct onboarding reasons', async () => {
+test('missing public profile and missing skills have distinct onboarding reasons', async () => {
   for (const [fixture, reason] of [
     [source({ own: null }), 'PROFILE_REQUIRED'],
     [source({ skills: [] }), 'SKILLS_REQUIRED'],
-    [source({ skills: ownSkills.slice(0, 1) }), 'SKILLS_REQUIRED'],
   ]) {
     const result = await service.discover(fixture, actor, { limit: 20, offset: 0, after: null, skillId: null, mode: null, includeSkipped: false });
     assert.deepEqual(json(result), { data: [], meta: { next_cursor: null, reason } });
@@ -131,7 +130,8 @@ test('members can find each other for a credit lesson when only one offers a tea
   assert.equal(learner.data[0].recommendation_type, 'one_way');
   assert.deepEqual(json(learner.data[0].compatibility), { you_can_learn: [{ id: guitar, name: 'Guitar' }], you_can_teach: [] });
 
-  const teacher = await service.discover(source({ skills: [...ownSkills, listing(id(2), python, 'learn')] }), actor, query);
+  const teacher = await service.discover(source({ skills: [ownSkills[0], listing(id(2), python, 'learn')] }), actor, query);
+  assert.equal(teacher.meta.reason, null);
   assert.equal(teacher.data[0].recommendation_type, 'one_way');
   assert.deepEqual(json(teacher.data[0].compatibility), { you_can_learn: [], you_can_teach: [{ id: python, name: 'Python' }] });
 });

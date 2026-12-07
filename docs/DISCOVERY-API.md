@@ -27,13 +27,15 @@ Public-profile PATCH accepts only `display_name`, `bio`, and nullable
 and must have 2–80 Unicode characters; bio is trimmed and at most 500. The server
 inserts a missing own profile or updates only granted public columns, never its
 immutable ID. No city, private account data, avatar, or Auth metadata is copied.
-The onboarding flow publishes the profile after at least one learn skill has
-been saved. Teaching skills are optional; adding them can create a direct swap.
-Publication is enforced by the authenticated `publish_my_public_profile`
-database function.
+The onboarding flow publishes a profile after at least one learning or teaching
+skill has been saved. The authenticated `publish_my_public_profile` function
+enforces this requirement. Explore adds selected catalog skills to an existing
+public profile before opening discovery. First-time members review their
+selections in public onboarding and choose a display name before publishing.
 
 User-skills POST accepts canonical `skill_id`, `direction`, current `level`, and
-nullable `goal_level`; DELETE accepts the skill and direction. Level values are
+nullable `goal_level`. With `preserve_existing=true`, POST adds missing listings
+while preserving the levels of existing listings. DELETE accepts the skill and direction. Level values are
 self-reported, not verified qualifications. `goal_level` applies to a learned
 skill and remains unknown when omitted. Writes are restricted to the authenticated
 owner and catalog. Mutation bodies are streamed with an 8 KiB limit at both
@@ -76,9 +78,9 @@ type DiscoverResponse = {
 ```
 
 Reciprocal recommendations require both intersections: caller learns ∩ candidate
-teaches, and caller teaches ∩ candidate learns. Teaching is not required to
-discover teachers: a learning-only profile can connect through mutual interest
-and then request a credit lesson. One-way recommendations use only the exact
+teaches, and caller teaches ∩ candidate learns. A learning-only profile and a
+teaching-only profile can find each other through a shared skill. Once both
+members express interest, the learner can request a credit lesson. One-way recommendations use only the exact
 supported intersection and are labeled “Can teach you” or “Want to learn from
 you”; they are not shown as direct swaps. Skill identity comes from stable
 catalog UUIDs; labels are never case-normalized to guess equivalence. Filtered

@@ -74,8 +74,7 @@ function fixture() {
     if (name === 'get_hidden_user_ids' || name === 'get_hidden_user_ids_page') return { data: [], error: null };
     if (name === 'publish_my_public_profile') {
       const profile = tables.profiles.find(row => row.id === actor);
-      if (!profile || !tables.user_skills.some(row => row.user_id === actor && row.direction === 'teach') ||
-          !tables.user_skills.some(row => row.user_id === actor && row.direction === 'learn')) return { data: null, error: { code: '22023' } };
+      if (!profile || !tables.user_skills.some(row => row.user_id === actor)) return { data: null, error: { code: '22023' } };
       profile.visible = true; profile.onboarded = true;
       return { data: true, error: null };
     }
@@ -118,19 +117,26 @@ function fixture() {
   };
 }
 
-test('integration: explicit onboarding persists canonical skills and finds reciprocal saved public profiles', async () => {
+test('integration: Explore adds canonical skills to public profiles and finds reciprocal matches', async () => {
   const f = fixture();
   const initial = await f.browser.loadPublicOnboarding();
   assert.equal(initial.profile, null); assert.deepEqual(normalize(initial.selections), []);
   assert.equal(initial.catalog.length, 2); // capped server still fully read
   assert.equal((await f.browser.loadDiscovery()).meta.reason, 'PROFILE_REQUIRED');
   await f.browser.savePublicOnboarding({ display_name: 'Public A', bio: 'Explicit public introduction', meeting_preference: null }, [
-    { skill_id: python, direction: 'teach', level: 'beginner' }, { skill_id: guitar, direction: 'learn', level: 'beginner' },
+    { skill_id: python, direction: 'teach', level: 'advanced' },
   ]);
+  await f.browser.saveExploredSkills([{ skill_id: python, direction: 'teach' }, { skill_id: guitar, direction: 'learn' }]);
+  await f.browser.saveExploredSkills([{ skill_id: guitar, direction: 'learn' }]);
   f.as(b);
   await f.browser.savePublicOnboarding({ display_name: 'Public B', bio: 'Public exchange', meeting_preference: null }, [
-    { skill_id: guitar, direction: 'teach', level: 'beginner' }, { skill_id: python, direction: 'learn', level: 'beginner' },
+    { skill_id: python, direction: 'learn', level: 'beginner' },
   ]);
+  const oneWay = (await f.browser.loadDiscovery()).data[0];
+  assert.equal(oneWay.id, a);
+  assert.equal(oneWay.recommendation_type, 'one_way');
+  await f.browser.saveExploredSkills([{ skill_id: guitar, direction: 'teach' }]);
+  assert.equal((await f.browser.loadDiscovery()).data[0].recommendation_type, 'reciprocal');
   f.as(id(3));
   await f.browser.savePublicOnboarding({ display_name: 'Public C', bio: '', meeting_preference: 'online' }, [
     { skill_id: python, direction: 'teach', level: 'beginner' }, { skill_id: guitar, direction: 'learn', level: 'beginner' },
@@ -140,6 +146,7 @@ test('integration: explicit onboarding persists canonical skills and finds recip
   const loaded = await f.browser.loadPublicOnboarding();
   assert.equal(loaded.profile.display_name, 'Public A');
   assert.equal(loaded.selections.length, 2);
+  assert.equal(loaded.selections.find(row => row.skill_id === python).level, 'advanced');
   const recommendations = await f.browser.loadDiscovery();
   assert.deepEqual(normalize(recommendations.data.map(row => row.id)), [b]);
   assert.equal(recommendations.data[0].compatibility.you_can_learn[0].id, guitar);

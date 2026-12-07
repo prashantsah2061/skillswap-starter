@@ -33,30 +33,36 @@ export function Matches() {
     {loading && <p className="ss-loading" role="status">Loading matches…</p>}
     {error && <div className="ss-error"><span role="alert">{error}</span><button className="ss-btn-ghost" onClick={() => { setLoading(true); setError(""); setRetry(value => value + 1); }}>Try again</button></div>}
     {!loading && !error && !matches.length && <Empty title="No matches yet"><Link className="ss-btn" href="/dashboard">Find someone to swap with</Link></Empty>}
-    {!!matches.length && <div className="ss-grid">{matches.map(match => <article key={match.id} className="ss-card match-tile">
-      <div className="person-top">
-        <Avatar name={match.partner.display_name} src={match.partner.avatar_url} size={48} />
-        <div className="person-name">
-          <h3>{match.partner.display_name}{now - new Date(match.created_at).getTime() < DAY && <span className="match-new">New</span>}</h3>
-          <span className="match-when">Matched {new Date(match.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+    {!!matches.length && <div className="ss-grid">{matches.map(match => {
+      const { you_can_learn, you_can_teach } = match.partner.compatibility;
+      const teachingOnly = !you_can_learn.length && !!you_can_teach.length;
+      const learningOnly = !!you_can_learn.length && !you_can_teach.length;
+      return <article key={match.id} className="ss-card match-tile">
+        <div className="person-top">
+          <Avatar name={match.partner.display_name} src={match.partner.avatar_url} size={48} />
+          <div className="person-name">
+            <h3>{match.partner.display_name}{now - new Date(match.created_at).getTime() < DAY && <span className="match-new">New</span>}</h3>
+            <span className="match-when">Matched {new Date(match.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+          </div>
+          <MoreMenu label={`More options for ${match.partner.display_name}`}>
+            <SafetyActions targetId={match.partner.id} matchId={match.id} onBlocked={() => location.reload()} />
+          </MoreMenu>
         </div>
-        <MoreMenu label={`More options for ${match.partner.display_name}`}>
-          <SafetyActions targetId={match.partner.id} matchId={match.id} onBlocked={() => location.reload()} />
-        </MoreMenu>
-      </div>
-      <div className="match-reason">
-        {match.partner.compatibility.you_can_learn.length > 0 && <p>You can learn {match.partner.compatibility.you_can_learn.map(skill => skill.name).join(", ")} from {match.partner.display_name.split(" ")[0]}.</p>}
-        {match.partner.compatibility.you_can_teach.length > 0 && <p>{match.partner.display_name.split(" ")[0]} can learn {match.partner.compatibility.you_can_teach.map(skill => skill.name).join(", ")} from you.</p>}
-        {!match.partner.compatibility.you_can_learn.length && !match.partner.compatibility.you_can_teach.length && <p>You both showed interest in connecting. Review each other’s skills to choose a topic.</p>}
-      </div>
-      {match.partner.bio && <p className="person-bio">{match.partner.bio}</p>}
-      {match.partner.meeting_preference && <p className="match-when">Prefers {match.partner.meeting_preference === "either" ? "online or in person" : match.partner.meeting_preference === "online" ? "online meetings" : "in-person meetings"}</p>}
-      {match.partner.teaches.length > 0 && <div className="match-skills"><span className="ss-label">Can teach</span><Chips items={match.partner.teaches} tone="teach" /></div>}
-      {match.partner.learns.length > 0 && <div className="match-skills"><span className="ss-label">Wants to learn</span><Chips items={match.partner.learns} tone="learn" /></div>}
-      <div className="person-actions">
-        <Link className="ss-btn" href={`/messages/${match.id}`}><MessageCircle size={16} aria-hidden="true" /> Message</Link>
-        <Link className="ss-btn-ghost" href={`/sessions?match=${match.id}`}><CalendarDays size={16} aria-hidden="true" /> Plan session</Link>
-      </div>
-    </article>)}</div>}
+        <div className="match-reason">
+          {you_can_learn.length > 0 && <p>You can learn {you_can_learn.map(skill => skill.name).join(", ")} from {match.partner.display_name.split(" ")[0]}.</p>}
+          {you_can_teach.length > 0 && <p>{match.partner.display_name.split(" ")[0]} can learn {you_can_teach.map(skill => skill.name).join(", ")} from you.</p>}
+          {teachingOnly && <p>They can request a credit lesson. You earn one credit per hour after you both confirm the lesson happened.</p>}
+          {!you_can_learn.length && !you_can_teach.length && <p>You both showed interest in connecting. Review each other’s skills to choose a topic.</p>}
+        </div>
+        {match.partner.bio && <p className="person-bio">{match.partner.bio}</p>}
+        {match.partner.meeting_preference && <p className="match-when">Prefers {match.partner.meeting_preference === "either" ? "online or in person" : match.partner.meeting_preference === "online" ? "online meetings" : "in-person meetings"}</p>}
+        {match.partner.teaches.length > 0 && <div className="match-skills"><span className="ss-label">Can teach</span><Chips items={match.partner.teaches} tone="teach" /></div>}
+        {match.partner.learns.length > 0 && <div className="match-skills"><span className="ss-label">Wants to learn</span><Chips items={match.partner.learns} tone="learn" /></div>}
+        <div className="person-actions">
+          <Link className="ss-btn" href={`/messages/${match.id}`}><MessageCircle size={16} aria-hidden="true" /> Message</Link>
+          {!teachingOnly && <Link className="ss-btn-ghost" href={`/sessions?match=${match.id}`}><CalendarDays size={16} aria-hidden="true" /> {learningOnly ? "Request a lesson" : "Plan session"}</Link>}
+        </div>
+      </article>;
+    })}</div>}
   </div>;
 }
