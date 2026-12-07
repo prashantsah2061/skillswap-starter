@@ -9,5 +9,5 @@ import { SiteNav } from "@/components/layout/site-nav";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const user = await requireUser(true);
   const profile = await loadProfile();
-  return <AccountProvider key={user.id} profile={profile} fallback={initialDisplayName(user)}><DemoProvider key={user.id} storageKey={`skillswap-demo-v2-${user.id}`}><SessionWatch /><SiteNav /><main className="shell">{children}</main></DemoProvider></AccountProvider>;
+  return <AccountProvider key={user.id} profile={profile} fallback={initialDisplayName(user)}><DemoProvider key={user.id} storageKey={`skillswap-demo-v2-${user.id}`}><SessionWatch /><SiteNav userId={user.id} /><main className="shell">{children}</main></DemoProvider></AccountProvider>;
 }

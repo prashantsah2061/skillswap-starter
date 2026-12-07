@@ -21,15 +21,20 @@
 /* notifications */
 .ss-notify { position: relative; }
 .ss-notify-panel { position: absolute; right: -8px; top: calc(100% + 10px); width: min(360px, calc(100vw - 24px)); max-height: 440px; overflow: auto; padding: 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 40px #3d322224; }
+.ss-notify-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; }
+.ss-notify-header h2 { margin: 0; font-size: 16px; }
+.ss-notify-heading { margin: 10px 10px 4px; color: var(--text-secondary); font-size: 13px; }
 .ss-notify-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.ss-notify-panel li a { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; color: var(--text-secondary); font-size: 14px; line-height: 1.4; text-decoration: none; }
-.ss-notify-panel li a strong { color: var(--text-primary); font-weight: 600; }
-.ss-notify-panel li a:hover { background: var(--surface-raised); }
-.ss-notify-panel li a.is-new { background: #e3eee580; }
+.ss-notify-item { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; color: var(--text-secondary); font-size: 14px; line-height: 1.4; text-decoration: none; }
+.ss-notify-item > span:not(.ss-avatar) { min-width: 0; overflow-wrap: anywhere; }
+.ss-notify-item strong { color: var(--text-primary); font-weight: 600; }
+.ss-notify-item button { margin-left: auto; flex: none; }
+.ss-notify-item.is-new { background: #e3eee580; }
+a.ss-notify-item:hover { background: var(--surface-raised); }
+.ss-notify-status { margin: 8px 10px; color: var(--text-primary); font-size: 14px; }
 .ss-notify-empty { display: grid; justify-items: center; gap: 8px; padding: 22px 12px; margin: 0; text-align: center; color: var(--text-secondary); font-size: 14px; }
 .ss-notify-empty p { margin: 0; }
 .ss-notify-girl { width: 44px; height: auto; }
-.ss-notify-footnote { margin: 8px 10px 4px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-subtle); font-size: 11px; }
 
 /* account menu */
 .ss-account { position: relative; margin-left: 4px; }
@@ -48,4 +53,6 @@
   .ss-nav-tabs { order: 3; width: 100%; justify-content: space-around; }
   .ss-nav-tabs a { height: 42px; }
   .ss-nav-tabs a.is-active::after { bottom: 0; }
+  .ss-notify { position: static; }
+  .ss-notify-panel { right: 12px; top: calc(100% + 4px); max-height: min(440px, calc(100dvh - 115px)); }
 }

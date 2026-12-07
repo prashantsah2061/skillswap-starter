@@ -34,6 +34,9 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
     ]) await db.exec(fs.readFileSync('backend/supabase/migrations/' + migration, 'utf8'));
     await db.exec('alter table public.account_profiles add column avatar_path text');
     await db.exec(fs.readFileSync('backend/supabase/migrations/20261128062307_match_avatar_paths.sql', 'utf8'));
+    await db.exec(fs.readFileSync('backend/supabase/migrations/20261128065731_match_partner_profiles_for_matches.sql', 'utf8'));
+    await db.exec(fs.readFileSync('backend/supabase/migrations/20261207225103_notification_feed.sql', 'utf8'));
+    const notifications = async () => (await db.query('select * from public.get_my_notifications()')).rows;
     await db.query(`insert into auth.users(id,email_confirmed_at) values ($1,now()),($2,now()),($3,now())`, [a, b, c]);
     await db.query(`insert into auth.sessions values ($1,$2)`, [session, a]);
     await db.query(`insert into auth.sessions values ('20000000-0000-4000-8000-000000000003',$1)`, [c]);
@@ -54,6 +57,10 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
     assert.equal(visible.rows.length, 4);
     assert.equal(visible.rows.filter(r => r.user_id === b).length, 2);
     assert.deepEqual((await db.query('select actor_id,target_id from public.swipes')).rows, [{ actor_id: a, target_id: b }]);
+    assert.deepEqual((await notifications()).map(({ kind, item_id }) => ({ kind, item_id })), [{ kind: 'request', item_id: b }]);
+    await db.query('insert into public.user_blocks(blocker_id,blocked_id) values ($1,$2)', [a, b]);
+    assert.deepEqual(await notifications(), []);
+    await db.query('delete from public.user_blocks where blocker_id=$1 and blocked_id=$2', [a, b]);
     assert.deepEqual((await db.query('select user_id from public.account_profiles')).rows, [{ user_id: a }]);
     await assert.rejects(() => db.query(`insert into public.user_skills(user_id,skill_id,direction,level) values ($1,$2,'teach','beginner')`, [b, python]));
     await assert.rejects(() => db.query(`insert into public.swipes values ($1,$2,'like',now())`, [a, b]));
@@ -88,6 +95,7 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
     await db.query(`select set_config('request.jwt.claims',$1,false)`, [JSON.stringify({ sub: a, session_id: session, aal: 'aal1' })]);
     const upgraded = await db.query('select * from public.record_swipe($1,\'like\')', [b]);
     assert.equal(upgraded.rows[0].matched, true);
+    assert.deepEqual((await notifications()).map(row => row.kind), ['match']);
     assert.equal((await db.query('select count(*)::int as count from public.matches where user_a=$1 and user_b=$2', [a, b])).rows[0].count, 1);
     assert.deepEqual((await db.query('select * from public.get_match_avatar_paths($1)', [[b, c]])).rows,
       [{ user_id: b, avatar_path: `${b}/avatar.webp` }]);
@@ -96,8 +104,10 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
     await db.query('delete from public.user_blocks where blocker_id=$1 and blocked_id=$2', [a, b]);
     const oneSided = await db.query('select * from public.record_swipe($1,\'like\')', [c]);
     assert.equal(oneSided.rows[0].matched, false);
+    assert.equal((await notifications()).some(row => row.kind === 'request'), false);
     assert.equal((await db.query('select count(*)::int as count from public.matches where user_a=$1 or user_b=$1', [c])).rows[0].count, 0);
     await db.query(`select set_config('request.jwt.claims',$1,false)`, [JSON.stringify({ sub: c, session_id: '20000000-0000-4000-8000-000000000003', aal: 'aal1' })]);
+    assert.deepEqual((await notifications()).map(row => [row.kind, row.item_id]), [['request', a]]);
     const mutual = await db.query('select * from public.record_swipe($1,\'like\')', [a]);
     const retry = await db.query('select * from public.record_swipe($1,\'like\')', [a]);
     assert.equal(mutual.rows[0].matched, true); assert.equal(retry.rows[0].matched, true);
@@ -105,13 +115,29 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
     const matchId = (await db.query('select id from public.matches where user_a=$1 or user_b=$1', [c])).rows[0].id;
     const sent = await db.query('select * from public.send_match_message($1,$2)', [matchId, 'Hello']);
     assert.equal(sent.rows[0].sender_id, c);
+    assert.equal((await notifications()).some(row => row.kind === 'message'), false);
+    const proposal = (await db.query(`select id from public.act_on_skill_session(
+      p_action => 'propose', p_match_id => $1, p_scheduled_at => now() + interval '2 days',
+      p_duration_minutes => 60, p_notes => '')`, [matchId])).rows[0].id;
+    assert.equal((await notifications()).some(row => row.kind === 'session_proposed'), false);
     await assert.rejects(() => db.query('select * from public.record_swipe($1,\'like\')', [c]));
     await db.query(`select set_config('request.jwt.claims',$1,false)`, [JSON.stringify({ sub: a, session_id: session, aal: 'aal1' })]);
     assert.equal((await db.query('select id from public.messages where match_id=$1', [matchId])).rows.length, 1);
+    const received = (await notifications()).filter(row => row.match_id === matchId);
+    assert.deepEqual(new Set(received.map(row => row.kind)), new Set(['match', 'message', 'session_proposed']));
+    assert.equal(received.find(row => row.kind === 'message').item_id, sent.rows[0].id);
+    await db.query("select * from public.act_on_skill_session(p_action => 'accept', p_session_id => $1)", [proposal]);
+    assert.equal((await notifications()).find(row => row.item_id === proposal).kind, 'session_confirmed');
+    await db.query("select * from public.act_on_skill_session(p_action => 'reschedule', p_session_id => $1, p_scheduled_at => now() + interval '3 days')", [proposal]);
+    assert.equal((await notifications()).some(row => row.item_id === proposal), false);
+    await db.query(`select set_config('request.jwt.claims',$1,false)`, [JSON.stringify({ sub: c, session_id: '20000000-0000-4000-8000-000000000003', aal: 'aal1' })]);
+    assert.equal((await notifications()).find(row => row.item_id === proposal).kind, 'session_rescheduled');
+    await db.query(`select set_config('request.jwt.claims',$1,false)`, [JSON.stringify({ sub: a, session_id: session, aal: 'aal1' })]);
     await db.query('insert into public.user_blocks(blocker_id,blocked_id) values ($1,$2)', [a, c]);
     assert.deepEqual((await db.query('select user_id from public.get_hidden_user_ids_page(0,500)')).rows, [{ user_id: c }]);
     assert.equal((await db.query('select id from public.profiles where id=$1', [c])).rows.length, 0);
     assert.equal((await db.query('select id from public.messages where match_id=$1', [matchId])).rows.length, 0);
+    assert.equal((await notifications()).some(row => row.match_id === matchId), false);
     await assert.rejects(() => db.query('select * from public.send_match_message($1,$2)', [matchId, 'Blocked contact']));
 
     await db.exec('reset role; set role anon');
@@ -119,5 +145,6 @@ test('isolated PostgreSQL: discovery visibility, actor-only swipes, private prof
       await assert.rejects(() => db.query(`select * from public.${table}`));
     }
     await assert.rejects(() => db.query('select * from public.get_match_avatar_paths($1)', [[b]]));
+    await assert.rejects(() => db.query('select * from public.get_my_notifications()'), { code: '42501' });
   } finally { await db.close(); }
 });

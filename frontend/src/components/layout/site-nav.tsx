@@ -15,7 +15,7 @@ const TABS: { name: string; href: string; match: string[] }[] = [
   { name: "Profile", href: "/onboarding", match: ["/onboarding", "/profile"] },
 ];
 
-export function SiteNav() {
+export function SiteNav({ userId }: { userId: string }) {
   const account = useAccount();
   const path = usePathname();
   const on = (prefixes: string[]) => prefixes.some(p => path === p || path.startsWith(`${p}/`) || path.endsWith(p) || path.includes(`${p}/`));
@@ -33,7 +33,7 @@ export function SiteNav() {
           <Link href="/messages" className={`ss-nav-icon${on(["/messages"]) ? " is-active" : ""}`} aria-label="Messages" title="Messages" aria-current={on(["/messages"]) ? "page" : undefined}>
             <MessageCircle size={20} aria-hidden="true" />
           </Link>
-          <Notifications />
+          <Notifications userId={userId} />
           <details className="ss-account">
             <summary aria-label={`Account menu for ${account.name}`}>
               {account.profile?.avatar_url

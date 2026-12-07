@@ -167,6 +167,21 @@ export function loadPendingInterests(signal?: AbortSignal) {
   return api("/api/swipes", z.object({ data: z.array(pendingInterest) }), { signal });
 }
 
+const notification = z.object({
+  kind: z.enum(["request", "match", "message", "session_proposed", "session_rescheduled", "session_confirmed"]),
+  item_id: uuid,
+  partner_name: z.string(),
+  occurred_at: z.string(),
+  match_id: uuid.nullable(),
+  event_time: z.string().nullable(),
+  avatar_url: z.string().url().nullable(),
+});
+export type Notification = z.infer<typeof notification>;
+
+export function loadNotifications(signal?: AbortSignal) {
+  return api("/api/notifications", z.object({ data: z.array(notification) }), { signal });
+}
+
 export function loadMessages(matchId: string, cursor: string | null = null, signal?: AbortSignal) {
   const query = cursor ? `?limit=30&cursor=${encodeURIComponent(cursor)}` : "?limit=30";
   return api(`/api/matches/${matchId}/messages${query}`, z.object({ data: z.array(message), meta: z.object({ next_cursor: z.string().nullable() }) }), { signal });

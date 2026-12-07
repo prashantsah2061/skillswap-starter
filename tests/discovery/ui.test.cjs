@@ -7,7 +7,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 // Deterministic hook/effect fixture for exercising production screen callbacks.
 // This is mocked React interaction verification, not a browser or DOM test.
-function screen(file, name, client, mocks = {}, props = {}) {
+function screen(file, name, client, mocks = {}, props = {}, globals = {}) {
   const slots = [], pending = [];
   let index = 0;
   const hooks = { ...React,
@@ -18,6 +18,12 @@ function screen(file, name, client, mocks = {}, props = {}) {
     },
     useRef(initial) { const position = index++; return slots[position] ||= { current: initial }; },
     useMemo(compute) { index++; return compute(); },
+    useCallback(callback, deps) {
+      const position = index++, previous = slots[position];
+      if (!previous || deps.some((value, i) => value !== previous.deps[i])) slots[position] = { callback, deps };
+      return slots[position].callback;
+    },
+    useId() { return `test-id-${index++}`; },
     useEffect(effect, deps) {
       const position = index++, previous = slots[position];
       if (!previous || deps.some((value, i) => value !== previous[i])) { pending.push(effect); slots[position] = deps; }
@@ -38,7 +44,7 @@ function screen(file, name, client, mocks = {}, props = {}) {
     '@/components/demo/ui': { Badge: ({ children }) => React.createElement('span', null, children) },
     '@/lib/discovery/client': client,
     ...mocks,
-  }, { Error, URLSearchParams })[name];
+  }, { Error, URLSearchParams, ...globals })[name];
   let tree;
   const render = () => { index = 0; tree = component(props); return renderToStaticMarkup(tree); };
   function elements(node) {
@@ -292,4 +298,50 @@ test('first-time Explore choices can publish a teaching-only profile', async () 
     selections: [{ skill_id: id(101), direction: 'teach', level: 'beginner', goal_level: null }],
   }]);
   assert.match(view.render(), /Saved\. .*Find matches/);
+});
+
+test('the notification bell refreshes an open page, accepts requests, and remembers read state per account', async () => {
+  let data = [], poll, fail = false;
+  const storage = new Map();
+  const acceptCalls = [];
+  const note = { kind: 'request', item_id: id(2), partner_name: 'Avery', occurred_at: '2026-12-07T18:00:00Z',
+    match_id: null, event_time: null, avatar_url: null };
+  const view = screen('frontend/src/components/layout/notifications.tsx', 'Notifications', {
+    loadNotifications: async () => { if (fail) throw new Error('Unavailable'); return { data }; },
+    recordSwipe: async (target, decision) => {
+      acceptCalls.push([target, decision]);
+      data = [{ ...note, kind: 'match', item_id: id(3), match_id: id(3) }];
+      return { data: { matched: true, match_id: id(3) } };
+    },
+  }, { '@/components/girl/girl': { Girl: () => null } }, { userId: id(1) }, {
+    window: {
+      localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+      setInterval: (callback, delay) => { assert.equal(delay, 20_000); poll = callback; return 1; },
+      clearInterval() {}, addEventListener() {}, removeEventListener() {},
+    },
+    document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
+  });
+  view.render();
+  await view.settle();
+  data = [note];
+  poll();
+  assert.match(await view.settle(), /Notifications, 1 new/);
+  view.find(node => node.type === 'button' && node.props['aria-expanded'] === false).props.onClick();
+  assert.match(await view.settle(), /Avery<\/strong> wants to connect/);
+  assert.match(view.render(), /Notifications, 1 new/);
+  view.find(node => node.props?.['aria-label'] === 'Accept request from Avery').props.onClick();
+  assert.match(await view.settle(), /You matched with Avery/);
+  assert.deepEqual(acceptCalls, [[id(2), 'like']]);
+  assert.doesNotMatch(view.render(), /Accept request from Avery/);
+  view.find(node => node.type === 'button' && node.props.children === 'Mark all read').props.onClick();
+  assert.doesNotMatch(view.render(), /Notifications, 1 new/);
+  assert.deepEqual([...storage.keys()], [`skillswap-notifications-seen:${id(1)}`]);
+
+  fail = true;
+  poll();
+  assert.match(await view.settle(), /Couldn’t refresh notifications/);
+  assert.match(view.render(), /matched with you/);
+  fail = false;
+  view.find(node => node.type === 'button' && node.props.children === 'Try again').props.onClick();
+  assert.doesNotMatch(await view.settle(), /Couldn’t refresh notifications/);
 });
